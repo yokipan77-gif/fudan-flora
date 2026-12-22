@@ -1,5 +1,5 @@
 /* 课堂演示直接读取工作中的知识库，不污染浏览器中的正式手记。 */
-let page=0,timer,playing=false
+let beforeDemo=0,page=0,timer,playing=false
 const stage=$('#stage')
 const cover=id=>`<div class="shot feature">${plantPhoto(P(id))}</div>`
 const badge=(a,b)=>`<div class="fact"><small>${a}</small><b>${b}</b></div>`
@@ -19,16 +19,17 @@ function demoSteps(){
  ['知识组织与存储','同是白花，如何辨认？',10,'燕园',`${duo(37,18)}<p>桂花和女贞都属于木犀科。看花开在什么地方，比只看颜色更可靠。</p>${badge('桂花 · 木犀属','小花聚在叶腋，贴近枝条')}${badge('女贞 · 女贞属','白色小花在枝顶组成圆锥花序')}<small>SQLite 初始库保存 813 个节点、925 条关系和 364 个条目向量。</small>`],
  ['知识增强问答','和桂花容易混淆的植物在哪里？',10,'一教',`<div class="tip">${q.answer}</div>${badge('普通 RAG · BGE-M3 前四条（实测留档）',q.baseline.map(x=>P(x[1]).name).join('、'))}${badge('GraphRAG · 两跳路径',q.paths[0])}<p>RAG 先检索，再把证据交给模型。这里前四条漏掉了女贞，图谱沿两条关系找回了它和地点。</p><small>Qwen2.5 预生成并校订　/　速览表第 38、19 行</small>`],
  ['图像识别','一片扇形叶，能认出什么？',11,'光华大道',`${cover(68)}${badge('CLIP 图文匹配 · 样张实测前三名',CLIP[68].map(id=>P(id).name).join('、'))}<p>模型把照片与 25 条英文描述比较，再调取银杏条目。${P(68).info}</p><small>14 张样图中有 13 张首选与图鉴一致。红枫被排在鸡爪槭之后，仍需复核。</small>`],
- ['Agent 时令推荐','11 月去哪儿看银杏？',11,'',`<p>${g.answer}</p>${badge('月份 → 观赏对象 → 校园地点',g.paths[1])}<div class="inline block">${[68,72,58].map((id,j)=>stopBtn(P(id),['光华大道','曦园','燕园'][j],'endDemo();changeMonth(11);tour('+j+')')).join('')}</div><small>先按观赏月筛选，再选不重复的地点。点击植物可进入对应站点。</small>`],
+ ['Agent 时令推荐','11 月去哪儿看银杏？',11,'',`<p>${g.answer}</p>${badge('月份 → 观赏对象 → 校园地点',g.paths[1])}<div class="inline block">${[68,72,58].map((id,j)=>stopBtn(P(id),['光华大道','曦园','燕园'][j],'endDemo();changeMonth(11);show('+id+',P('+id+').places[0])')).join('')}</div><small>先按观赏月筛选，再选不重复的地点。点击植物可进入对应站点。</small>`],
  ['证据核对','曦园现在还有睡莲吗？',7,'曦园',`${cover(185)}<p>${s.answer}</p>${badge('保留时间限定','曦园 → 官网列有睡莲 → 花况待核')}<small>校园官网名录、历史图志和即时观察有各自的时间范围，应分别保留。</small>`],
  ['反馈与更新','一条观察，如何成为新证据？',11,'光华大道',`<div class="tip"><b>课堂模拟　/　11 月 20 日 · 光华大道</b><br>${demo.body}</div><p>先记录贡献人和日期，经组员审核后，再查“银杏最近有哪些观察？”</p>${badge('隔离演示 · 实际执行两次检索','审核前 '+before+' 条 → 审核后 '+after+' 条')}<p>这一棵树的变化补充了校园知识，通用物候仍然保留。下一位访客也能核对记录人和审核人。</p><small>演示数据不会写入手记。结束后可自行提交新观察。</small>`]
  ]
 }
 function endDemo(){
- leavePano();clearTimeout(timer);playing=false;stage.hidden=true;document.body.classList.remove('demonstrate');home()
+ leavePano();clearTimeout(timer);playing=false;stage.hidden=true;document.body.classList.remove('demonstrate');changeMonth(beforeDemo||month)
 }
 function demo(j=0,auto=false){
  clearTimeout(timer)
+ if(stage.hidden)beforeDemo=month
  const steps=demoSteps()
  if(j>=steps.length){endDemo();return}
  j=Math.max(0,j);page=j;playing=auto

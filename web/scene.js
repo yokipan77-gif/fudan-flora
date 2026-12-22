@@ -13,10 +13,11 @@ function campus(){
  const T=THREE,root=document.querySelector('#scene'),v=(x,y,z)=>new T.Vector3(x,y,z),pi=Math.PI,TAU=pi*2,{sin,cos,min,max,sqrt}=Math,clamp=T.MathUtils.clamp
  let seed=27685
  const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296),R=(a=0,b=1)=>a+(b-a)*rnd(),pick=a=>a[Math.floor(rnd()*a.length)]
- let dirty=true,season=4,loaded=0
+ let dirty=true,season=4,loaded=0,stopped=false
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)')
  const mobile=matchMedia("(pointer:coarse)").matches||innerWidth<760
  const renderer=new T.WebGLRenderer({antialias:true,alpha:false,preserveDrawingBuffer:false,powerPreference:'high-performance'})
- root.prepend(renderer.domElement);renderer.domElement.addEventListener('webglcontextlost',()=>{document.body.classList.add('noGL');world=staticTour()})
+ root.prepend(renderer.domElement);renderer.domElement.addEventListener('webglcontextlost',()=>{stopped=true;document.body.classList.add('noGL');world=staticTour();world.fly(panel.hidden?'':walking)})
  renderer.setPixelRatio(min(devicePixelRatio,mobile?1.26:1.6))
  renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.shadowMap.autoUpdate=false
  const scene=new T.Scene(),cam=new T.PerspectiveCamera(46,1,.26,2600)
@@ -858,7 +859,7 @@ function campus(){
  function currentPose(){return {target:focus.clone(),dist,yaw,pitch,fov,shift}}
  function to(p,snap=false){
    let a=currentPose();a.yaw=p.yaw+Math.atan2(sin(yaw-p.yaw),cos(yaw-p.yaw))
-   pose={a,b:p,start:performance.now()-(snap?2500:0),arc:min(136,p.target.distanceTo(focus)*.28)}
+   pose={a,b:p,start:performance.now()-(snap||reduced.matches?2500:0),arc:min(136,p.target.distanceTo(focus)*.28)}
    dirty=true
  }
  function fly(place,snap=false,near=false,lecture=false,free=false){
@@ -885,10 +886,12 @@ function campus(){
    cam.setViewOffset(w,h,w>800?min(213,w*.17)*shift:0,w<=800?.135*h*shift:0,w,h)
    cam.updateMatrixWorld()
    let occupied=[]
+   const introBottom=document.querySelector('#intro').getBoundingClientRect().bottom+48
+   const introRight=document.querySelector('#intro').getBoundingClientRect().right+45
    for(let name of [active,...Object.keys(landmarks).filter(n=>n!==active)]){
     if(!name)continue
     let b=items[name],q=anchor[name].clone().project(cam),u=(q.x+1)*w/2,l=(1-q.y)*h/2
-    let hide=(!active&&l<document.querySelector('#start').getBoundingClientRect().bottom+66&&u<document.querySelector('#heading').getBoundingClientRect().right+75)||(active?name!==active||nearby||name==="南草坪":!['光华楼','光华大道','燕园','曦园','相辉堂','二教','逸夫科技楼','理科图书馆','老校门','正大门'].includes(name))||q.z>1||q.z<0||l<127||l>h-119||l>h-(w<760?120:153)&&Math.abs(u-w*.5)<350||u<61||u>w-56
+    let hide=(!active&&l<introBottom&&u<introRight)||(active?name!==active||nearby||name==="南草坪":!['光华楼','光华大道','燕园','曦园','相辉堂','二教','逸夫科技楼','理科图书馆','老校门','正大门'].includes(name))||q.z>1||q.z<0||l<127||l>h-119||l>h-(w<760?120:153)&&Math.abs(u-w*.5)<350||u<61||u>w-56
     if(!hide&&!active&&blocked(anchor[name]))hide=true
     let dx=0,dy=17
     if(!hide){
@@ -918,9 +921,10 @@ function campus(){
  }
  const canvas=renderer.domElement
  function loop(t){
+  if(stopped)return
   requestAnimationFrame(loop)
   if(!document.getElementById('real').hidden||document.getElementById('modal').open)return
-  if(!dirty&&!pose&&(!water.uniforms.live.value||t-last<(mobile?112:65)))return
+  if(!dirty&&!pose&&(reduced.matches||!water.uniforms.live.value||t-last<(mobile?112:65)))return
   last=t;paint(t)
  }
  function pan(dx,dy){

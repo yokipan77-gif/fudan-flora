@@ -2,7 +2,7 @@ const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)]
 const {plants,featured,sources}=DATA,P=i=>plants[i-1],F=featured.map(P),modal=$('#modal'),panel=$('#panel')
 let live=['127.0.0.1','localhost'].includes(location.hostname)&&new URLSearchParams(location.search).get('db')==='1';const icons=()=>lucide.createIcons(),ic=k=>`<i data-lucide="${k}"></i>`
 const esc=t=>String(t??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]))
-let world,month=4,route=[],current=3,stopAt=0,walking=false,lastAsk=0,state={models:[],stats:{},notes:[]}
+let world,month=new Date().getMonth()+1,route=[],current=3,stopAt=0,walking=false,lastAsk=0,state={models:[],stats:{},notes:[]}
 const plantPhoto=p=>p.img?`<img loading="lazy" class="${p.side==null?'':p.side?'plate lower':'plate'}" src="${p.img}" alt="${esc(p.name)}">`:''
 const thumb=p=>p.img?`<span class="shot">${plantPhoto(p)}</span>`:''
 const stopBtn=(p,place,fn)=>`<button class="stop" onclick="${fn}">${thumb(p)}<span><b>${esc(p.name)}</b><small>${esc(place)}</small></span></button>`
@@ -11,11 +11,13 @@ function activate(tab){$$('nav button').forEach(b=>b.classList.toggle('active',b
 function quit(){if(modal.open)modal.close();activate('home')}
 function dialog(title,body,tab='',cls=''){
  if(window.speechSynthesis)speechSynthesis.cancel()
- activate(tab);modal.className=cls;modal.innerHTML=`<div class="bar"><h2>${title}</h2><button class="close" title="关闭" onclick="quit()">${ic('x')}</button></div>${body}`
+ activate(tab);modal.className=cls;modal.innerHTML=`<div class="bar"><h2 id="dialogTitle">${title}</h2><button class="close" title="关闭" onclick="quit()">${ic('x')}</button></div>${body}`
  if(!modal.open)modal.showModal()
  modal.scrollTop=0;icons()
 }
-modal.addEventListener('click',e=>{if(e.target===modal&&e.clientX<modal.getBoundingClientRect().left)quit()})
+modal.addEventListener('click',e=>{if(e.target!==modal)return
+ const r=modal.getBoundingClientRect()
+ if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)quit()})
 modal.addEventListener('close',()=>{if(!modal.open)activate('home')})
 window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!modal.open){if(document.body.classList.contains('clean'))scenery();else home()}})
 function scenery(){document.body.classList.toggle('clean')}
@@ -25,26 +27,29 @@ async function api(path,d){
  const j=await r.json();if(!r.ok)throw Error(j.error||'连接失败');return j
 }
 
+let temporaryNotes=false
 async function refresh(){
  if(live)state=await api('state')
- else try{state.notes=JSON.parse(localStorage.getItem('flora-notes')||'[]')}catch{}
+ else if(!temporaryNotes){
+  const rows=readLocal('flora-notes',[])
+  state.notes=Array.isArray(rows)?rows.filter(n=>Number.isSafeInteger(n?.id)&&Number.isInteger(n.pid)&&P(n.pid)&&
+   ['待审核','通过','驳回'].includes(n.status)&&['body','day','author','place'].every(k=>typeof n[k]==='string')):[]
+ }
 }
 function home(){
  leavePano()
  quit();window.speechSynthesis?.cancel();document.body.classList.remove('open','clean','explore')
  panel.hidden=true;world?.fly('');activate('home');ribbon()
 }
-function changeMonth(m){month=+m;world?.month(month);home()}
+function changeMonth(m){
+ if(!Number.isInteger(+m)||m<1||m>12)return
+ month=+m;world?.month(month);home()
+}
 function ribbon(){
- let all=F.filter(p=>p.months.includes(month))
- let first=({1:304,2:41,3:3,4:3,5:19,6:187,7:187,8:187,9:37,10:37,11:68,12:50})[month]
- const seq=[P(first),...all.filter(p=>p.id!==first)],used=new Set();route=[]
- for(let p of seq){
-  const place=p.places.find(x=>!used.has(x));if(!place)continue
-  route.push({p,place});used.add(place);if(route.length===3)break
- }
- const headlines=['','循香寻腊梅','去燕园寻梅','樱花初绽','在复旦，遇见春天','玉兰与初夏','荷风入曦园','去曦园看荷花','荷塘正盛','桂香入园','循着桂香走','银杏染金时','冬日水杉红']
- $('#heading').textContent=headlines[month]
+ const custom=personalRoute?.month===month
+ route=custom?personalRoute.stops:seasonalRoute(month)
+ $('#heading').textContent=custom?'我的草木路线':monthTitles[month]
+ $('#ribbon').classList.toggle('longTrip',route.length>3)
  $('#sub').textContent=route.map(o=>o.place).join('　→　')+'　 /　'+route.length+' 站'
  $('#ribbon').innerHTML=`<div class="month"><small>观赏月历</small><select aria-label="选择月份" onchange="changeMonth(this.value)">${Array.from({length:12},(_,j)=>`<option value="${j+1}" ${month==j+1?'selected':''}>${j+1} 月</option>`).join('')}</select></div>`+route.map((o,j)=>stopBtn(o.p,o.place,`tour(${j})`)).join('')+`<button title="本月推荐" class="round" onclick="qa('${month}月推荐看哪些植物？',true)">${ic('arrow-up-right')}</button>`
  icons()
@@ -67,41 +72,34 @@ function tell(){
  const p=P(current),u=new SpeechSynthesisUtterance(`这里是${walking}。我们在寻找${p.name}。${p.info}`)
  u.lang='zh-CN';u.rate=.93;u.onerror=e=>{if(!['canceled','interrupted'].includes(e.error))msg('本机语音不可用，请看文字讲解')};speechSynthesis.speak(u)
 }
-function show(id,place,touring=false){
+function show(id,place,touring=false,back=false){
  leavePano()
  quit();window.speechSynthesis?.cancel()
- const p=P(id);let focus=place||p.places?.[0];if(p.img){current=id;walking=focus}
- if(!p.img)return dialog(esc(p.name),`<p class="latin">${esc(p.latin)}</p><p class="block">${esc([p.family,p.genus,p.cat].filter(Boolean).join('　'))}</p><p>${esc(p.info)}</p><div class="tip">物候　${esc(p.period)}<br>位置　${esc(p.loc)}</div>${meta(p)}<p class="muted block">这是扩展索引条目，暂未配置模型站点和导览图。</p><button class="light" onclick="atlas('','all')">返回图鉴</button>`,'atlas','narrow')
+ const p=P(id);fromAtlas=back;let focus=place||p.places?.[0];if(p.img){current=id;walking=focus}
+ if(!p.img)return dialog(esc(p.name),`<p class="latin">${esc(p.latin)}</p><p class="block">${esc([p.family,p.genus,p.cat].filter(Boolean).join('　'))}</p><p>${esc(p.info)}</p><div class="tip">物候　${esc(p.period)}<br>位置　${esc(p.loc)}</div>${meta(p)}<p class="muted block">这是扩展索引条目，暂未配置模型站点和导览图。</p><div class="inline">${bookmark(id)}<button class="light" onclick="resumeAtlas()">返回图鉴</button></div>`,'atlas','narrow')
  document.body.classList.remove('explore');document.body.classList.add('open');panel.hidden=false;world?.fly(focus)
  const others=F.filter(x=>x.id!==id&&x.places.includes(focus))
- const ns=state.notes.filter(n=>n.pid==id&&n.status==='通过')
+ const ns=state.notes.filter(n=>n.pid==id&&n.status==='通过').sort((a,b)=>b.day.localeCompare(a.day))
  panel.innerHTML=`<div class="bar"><span class="tag">${ic('map-pin')}${focus}　${touring?'第 '+(stopAt+1)+' / '+route.length+' 站':'植物讲解'}</span>
  <div class="row"><button class="round" title="语音讲解" onclick="tell()">${ic('volume-2')}</button><button class="close" title="返回全景" onclick="home()">${ic('x')}</button></div></div>
+ <div class="inline cardActions">${back?'<button class="chip" onclick="resumeAtlas()">返回图鉴</button>':''}
+ ${bookmark(id)}<button class="chip" onclick="planner(current,walking)">${ic('route')}加入路线</button>
+ ${p.pair?'<button class="chip" onclick="comparePlants('+id+','+p.pair+')">对比'+esc(P(p.pair).name)+'</button>':''}</div>
  <button class="shot cover" onclick="enlarge(${id})">${plantPhoto(p)}</button>
  <div class="spread block"><div><h2>${p.name}</h2><p class="latin">${esc(p.latin.split('（')[0])}</p></div><button class="light" onclick="world?.fly(walking,false,true)">${ic('footprints')}近看</button></div>
  <div class="muted">${p.family}　${p.genus}　/　建议 ${p.months.length===12?'全年':p.months.join('、')+' 月'}观${p.event}</div>
  <p class="block">${esc(p.info)}</p>
  <div class="inline">${p.places.map(x=>`<button class="chip ${x===focus?'sel':''}" onclick="show(${id},'${x}')">${x}</button>`).join('')}</div>
- ${ns.map(n=>`<div class="tip">观察 #${n.id}　${n.day}　${esc(n.place)}<br>${esc(n.body)}</div>`).join('')}
+ ${ns.map(n=>`<div class="tip">观察 #${n.id}　${esc(n.day)}　${esc(n.place)}<br>${esc(n.body)}</div>`).join('')}
  ${['光华楼','曦园','燕园','相辉堂'].includes(focus)?'<button class="chip block" onclick="panorama('+({'光华楼':4,'曦园':0,'燕园':1,'相辉堂':8}[focus])+')">360° 查看校园实景 ↗</button>':''}
  <div class="block">${meta(p)}</div>
+  ${touring?'<div class="tourNav"><button class="chip" onclick="tour(stopAt-1)">上一站</button><button class="chip" onclick="campusMap()">路线地图</button><button class="chip" onclick="journal(current)">补充观察</button></div>':''}
  <div class="row"><button class="light flex" onclick="qa('${p.pair?p.name+'和'+P(p.pair).name+'怎么区分？':p.name+'在哪里看？'}',true)">${ic('messages-square')}问向导</button>
  <button class="solid flex" onclick="${touring?'tour(stopAt+1)':'journal('+id+')'}">${touring?(stopAt===route.length-1?'重游首站':'下一站'):'补充观察'}${ic('arrow-right')}</button></div>
  ${others.length?`<h3>在${focus}还可找</h3><div class="inline">${others.map(o=>`<button class="chip" onclick="show(${o.id},'${focus}')">${o.name}</button>`).join('')}</div>`:''}`
  panel.scrollTop=0;icons()
 }
 function enlarge(id){const p=P(id);dialog(p.name,`<img src="${p.img}" style="max-width:100%;max-height:67vh;display:block;margin:auto"><p class="muted block">${p.credit}</p>`,'','narrow')}
-function atlas(q='',type='focus'){
- dialog('植物图鉴',`<div class="row block"><input class="flex" id="filter" type="search" placeholder="搜索植物、别名、科属或地标" value="${esc(q)}" oninput="filterAtlas()"><select id="scope" onchange="filterAtlas()"><option value="focus">导览精选</option><option value="all">全部记录</option></select></div>
- <div class="spread block"><span id="count" class="muted"></span><button class="chip" onclick="photo()">${ic('camera')}拍照识花</button></div><div class="gridbox"><div id="catalog" class="grid"></div></div>`,'atlas','wide')
- $('#scope').value=type;filterAtlas()
-}
-function filterAtlas(){
- const q=$('#filter').value.trim().toLowerCase(),rows=($('#scope').value==='all'||q?plants:F).filter(p=>[p.name,p.latin,p.family,p.genus,p.alias,p.loc,...p.places||[]].join(' ').toLowerCase().includes(q)).sort((a,b)=>Number(!!b.img)-Number(!!a.img))
- $('#count').textContent=`${rows.length} 条${q?'全库匹配':'记录'}　/　25 种精选，364 条原始记录`
- $('#catalog').innerHTML=rows.map(p=>`<button class="tile" onclick="show(${p.id})">${thumb(p)}<b>${esc(p.name)}</b><small>${esc(p.family||p.cat)}　${esc(p.places?.[0]||p.loc)}</small></button>`).join('')||'<p>没有匹配的记录</p>';$('.gridbox').scrollTop=0
-}
-
 const examples=['和桂花容易混淆的植物在哪里？','11月去哪看银杏？','曦园现在能看到睡莲吗？','桂花和女贞怎么区分？']
 function qa(q='',run=false){
  dialog('问向导',`<p class="muted">把地点、月份或辨认线索告诉向导。点击答案中的植物可回到 3D 现场。</p>
@@ -110,155 +108,152 @@ function qa(q='',run=false){
  <div id="result"></div>`,'qa')
  $('#query').onsubmit=e=>{e.preventDefault();answer()};if(run)answer()
 }
-function terms(t){
- const s=t.toLowerCase().replace(/[，。、？\s的了呢吗]/g,''),m=new Map()
- for(let i=0;i<s.length;i++)for(let j=1;j<=2&&i+j<=s.length;j++){const k=s.slice(i,i+j);m.set(k,(m.get(k)||0)+1)}
- return m
-}
-const docs=plants.map(p=>terms([p.name,p.name,p.alias,p.family,p.genus,p.info,p.period,p.loc,p.places?.join('')].join(' '))),df=new Map()
-for(let d of docs)for(let k of d.keys())df.set(k,(df.get(k)||0)+1)
-function weight(d){let z=0,m=new Map();for(let [a,v] of d){let b=(1+Math.log(v))*(Math.log(365/(1+(df.get(a)||0)))+.4);m.set(a,b);z+=b*b}for(let [k,v] of m)m.set(k,v/Math.sqrt(z));return m}
-const vectors=docs.map(weight)
-function retrieve(q){
- const v=weight(terms(q));return vectors.map((d,i)=>{let s=0;for(let [k,x] of v)s+=x*(d.get(k)||0);return [s,i+1]}).sort((a,b)=>b[0]-a[0]).slice(0,4)
-}
-function localAsk(q){
- const clean=s=>s.replace(/[\s？?。！!]/g,''),key=Object.keys(window.CASES||{}).find(x=>clean(x)===clean(q)),sample=window.CASES?.[key]
- let baseline=retrieve(q),dense=false
- if(clean(q)===clean(examples[0])){dense=true;baseline=[[.5443,37],[.5223,237],[.5003,238],[.4881,153]]}
- let ids=[],paths=[],mode='植物问答',place=Object.keys(landmarks).find(x=>q.includes(x)),hits=[]
- let names=plants.flatMap(p=>[p.name,...p.alias.split('、'),p.latin].filter(x=>x&&(x.length>1||x===q||p.id===41)&&q.toLowerCase().includes(x.toLowerCase())).map(x=>[x,p.id]))
- for(let [n,id] of names.sort((a,b)=>b[0].length-a[0].length||Number(!!P(b[1]).img)-Number(!!P(a[1]).img))){
-  if(!hits.some(x=>x.includes(n))&&!ids.includes(id)){hits.push(n);ids.push(id)}
- }
- const num=q.match(/(1[012]|0?[1-9]|十一|十二|[一二三四五六七八九十])\s*月/)?.[1],m=Number(num)||['','一','二','三','四','五','六','七','八','九','十','十一','十二'].indexOf(num)
- const mm=m>0?m:/本月|这个月/.test(q)?new Date().getMonth()+1:month,seasonal=m>0||/时令|当季|本月|这个月|推荐|季节/.test(q)
- if(ids.length===1&&/混淆|区分|辨别|相似|区别|像/.test(q)){
-  const a=P(ids[0]),b=P(a.pair);if(b){ids.push(b.id);paths.push(`${a.name} → 易混淆 → ${b.name} → ${b.places[0]}`)}
- }
- const official=DATA.campus.find(o=>q.includes(o.name))
- if(official&&!ids.length&&!seasonal&&official.ids.length){ids=[...official.ids].sort((x,y)=>Number(!!P(y).img)-Number(!!P(x).img)).slice(0,5);mode='景点植物查询'}
- if(!ids.length&&(place||seasonal)&&!/天气|门票|下雨|地铁|食堂|开放时间|教室/.test(q)){
-  mode=seasonal?'时令导览':'按地点查询'
-  ids=F.filter(p=>(!place||p.places.includes(place))&&(!seasonal||p.months.includes(mm))&&(!q.includes('赏花')||p.event==='花')&&(!q.includes('红叶')||[5,58,72].includes(p.id))).slice(0,5).map(p=>p.id)
- }
- if(!ids.length&&!place&&!seasonal&&/扇形|扇子|掌状|圆锥花序|叶片|叶子|细长花梗|叶腋|叶脉|树皮/.test(q)){
-  ids=/扇形|扇子/.test(q)?[68]:[baseline[0][1]];mode='特征候选'
- }
- ids=ids.slice(0,5)
- if(ids.length===2&&!seasonal)mode='对照辨识'
- if(sample)ids=sample.ids
- if(/天气|门票|下雨|地铁|食堂|开放时间|教室|多少钱/.test(q))ids=[]
- const notes=state.notes.filter(n=>n.status==='通过'&&ids.includes(+n.pid)).map(n=>`观察 #${n.id}　${n.day}　${n.place}　${n.body}（${n.author}记录，${n.reviewer}审核）`)
- for(let i of ids){
-  const p=P(i)
-  if(p.places){
-   if(!seasonal||p.months.includes(mm))paths.push((seasonal?mm+'月 ← 观'+p.event+' ← ':'')+p.name+' → '+p.places.join('、'))
-   if(p.pair&&ids.includes(p.pair))paths.push(p.name+' → 易混淆 → '+P(p.pair).name)
-   if(siteNames(p).length)paths.push(p.name+' → 官网列有 → '+siteNames(p).join('、'))
-   if(p.id===185)paths.push('睡莲 → 曾有记录 → 曦园（图志 PDF 57）')
-  }else paths.push([p.name,p.genus,p.family].filter(Boolean).join(' → '))
- }
- let answer=ids.map(P).map(p=>p.name+'　'+(ids.length>2?'':p.info+' ')+(p.places?.join('、')||p.loc||'地点待核实')+'。'+(p.months?`建议${p.months.length===12?'全年':p.months.join('、')+' 月'}观${p.event}。`:p.period)).join('\n')||'资料不足，无法确认。请提供植物名称、月份或校内地标。'
- if(seasonal&&ids.length&&!ids.some(id=>P(id).months?.includes(mm)))answer='该月未命中推荐条件，以下是相关记录。\n'+answer
- if(place&&ids.length&&!ids.some(i=>P(i).places?.includes(place)||P(i).loc.includes(place)))answer='暂无该地点的可靠记录。'+answer
- if(/现在|今年|今天|实况/.test(q))answer='没有实时监测资料。'+answer
- if(official&&!seasonal&&!hits.length&&official.list.length){answer='复旦大学校园景观导览系统在'+official.name+'列有'+official.list.join('、')+'。名录不代表今天的开花实况。';paths.unshift(official.name+' → 官网名录 → '+official.list.join('、'))}
- if(sample){mode=sample.mode;paths=[...new Set([...sample.paths,...paths])];answer=sample.answer}
- if(ids.includes(185)&&/曦园|睡莲/.test(q)&&!sample)answer+=' 官网另将睡莲列入曦园名录，实时情况待核实。'
- if(notes.length){paths.unshift(...notes.map(x=>x.split('　').slice(0,3).join(' → ')));if(/观察|最近|最新|今年/.test(q))answer='最近通过审核的观察如下。原始图鉴的物候记录仍单独保留。'}
- return {answer,ids,baseline,dense,mode,paths,month:mm,place,notes,engine:sample?'Qwen2.5 预生成 · 已校订':'本地检索 · 证据摘录'}
-}
 async function answer(){
  const q=$('#ask').value.trim(),r=$('#result');if(!q)return
  r.innerHTML='<p class="tip">正在检索条目与关系…</p>'
  let seq=++lastAsk,a
- try{a=live&&state.models.includes('qwen3-vl:4b')?await api('ask',{q,month}):localAsk(q)}catch{a=localAsk(q)}
- if(seq!==lastAsk)return
+ try{a=live?await api('ask',{q,month}):localAsk(q)}catch{a=localAsk(q)}
+ if(seq!==lastAsk||!r.isConnected||!modal.open)return
  const {ids,paths,notes}=a
  r.innerHTML=`<div class="rule"></div><div class="spread"><b class="tag">${ic('sparkles')}${esc(a.mode)}</b><small>${esc(a.engine)}</small></div>
  <p class="qaresult">${esc(a.answer)}</p>
  ${notes.map(n=>`<p class="tip">${esc(n)}</p>`).join('')}
- <div class="inline block">${ids.map(P).map(p=>`<button class="chip sel" onclick="jump(${p.id},${a.month},'${a.place||''}')">${ic(p.img?'map-pin':'book-open')}${esc(p.name)} ${p.img?'· 去看看':'· 查看'}</button>`).join('')}</div>
- <div class="compare"><section class="col"><h3>01　文本召回</h3><div class="muted">${a.dense?'BGE-M3 · 余弦相似度'+(a.engine.includes('4B')?'':'（实测留档）'):'TF-IDF · 余弦相似度'}</div>
+ <div class="inline block">${ids.map(P).map(p=>{
+ const ref=a.referenceOnly?.includes(p.id)
+ const action=ref?'atlas(P('+p.id+').name)':'jump('+p.id+','+a.month+','+esc(JSON.stringify(a.place||''))+')'
+ return `<button class="chip sel" onclick="${action}">${ic(p.img&&!ref?'map-pin':'book-open')}${esc(p.name)} ${ref?'· 查图鉴':p.img?'· 去看看':'· 查看'}</button>`
+ }).join('')}</div>
+ ${a.baseline.length||paths.length?`<div class="compare"><section class="col"><h3>01　文本召回</h3><div class="muted">${a.dense?'BGE-M3 · 余弦相似度'+(a.archived?'（实测留档）':''):'TF-IDF · 余弦相似度'}</div>
  ${a.baseline.map(([score,id],i)=>`<p class="spread"><button onclick="show(${id})">${i+1}　${esc(P(id).name)}</button><small>${score.toFixed(4)}</small></p>`).join('')}</section>
- <section class="col"><h3>02　图谱补充</h3><div class="muted">实体识别 → 关系扩展 → 校园证据</div>${paths.slice(0,5).map(x=>`<p>${esc(x)}</p>`).join('')||'<p>缺少匹配路径，保留疑问。</p>'}</section></div>
+ <section class="col"><h3>02　图谱补充</h3><div class="muted">实体识别 → 关系扩展 → 校园证据</div>${paths.slice(0,5).map(x=>`<p>${esc(x)}</p>`).join('')||'<p>缺少匹配路径，保留疑问。</p>'}</section></div>`:''}
+ ${ids.length===2?'<button class="chip" onclick="comparePlants('+ids[0]+','+ids[1]+')">并排对比</button>':''}
  ${ids.includes(185)?'<button class="chip" onclick="panorama(0)">360° 去曦园看实景</button>':''}
  ${ids.length?'<h3>资料出处</h3>'+ids.map(P).map(p=>`<div class="row"><b>${esc(p.name)}</b>${meta(p)}</div>`).join(''):''}`
  icons()
 }
-function jump(id,m,place){if(m!==month){month=m;world?.month(m)}show(id,P(id).places?.includes(place)?place:undefined)}
+function jump(id,m,place){if(m!==month){month=m;world?.month(m);ribbon()}show(id,P(id).places?.includes(place)?place:undefined)}
 function photo(){
- dialog('拍照识花',`<p class="muted">选择花朵或叶片的近照。照片仅在你的浏览器中比对。</p>
+ dialog('拍照识花',`<p class="muted">选择花朵或叶片的近照。${live&&state.models.includes('qwen3-vl:4b')?'缩略图仅发送到本机视觉模型。':'照片在浏览器中比对。'}</p>
  <label class="block" id="upload">${ic('scan-line')}选择照片或调用相机<input id="file" hidden type="file" accept="image/*" onchange="recognize(this.files[0])"></label>
  <div id="recognized"></div><h3>用示例照片试一试</h3><div class="inline">${[68,37,3].map(i=>stopBtn(P(i),'选择样张',`example(${i})`)).join('')}</div>
  <div class="rule"></div><div class="muted">${state.models.includes('qwen3-vl:4b')?'本地视觉模型 Qwen3-VL 根据 25 种候选返回辨识线索。':'网页版用颜色与空间分布匹配参考图，样张另有 CLIP 实验记录。相似结果只用于缩小范围，请结合特征复核。'}</div>`,'photo','narrow')
 }
 function loadImage(url){return new Promise((ok,no)=>{const a=new Image();a.onload=()=>ok(a);a.onerror=()=>no(Error('图像打不开，请换用 JPG 或 PNG。'));a.src=url})}
-function pixels(img){
- const c=document.createElement('canvas');c.width=c.height=64;const ctx=c.getContext('2d',{willReadFrequently:true});ctx.drawImage(img,0,0,64,64)
+function pixels(img,side){
+ const c=document.createElement('canvas');c.width=c.height=64;const ctx=c.getContext('2d',{willReadFrequently:true})
+ // For scanned plates sample the photo only, avoiding the adjacent species and text.
+ const w=img.naturalWidth,h=img.naturalHeight
+ if(side==null)ctx.drawImage(img,0,0,64,64)
+ else ctx.drawImage(img,w*.085,h*(side ? .58 : .16),w*.42,h*.34,0,0,64,64)
  let a=ctx.getImageData(0,0,64,64).data,f=new Float32Array(5*64)
  for(let i=0;i<4096;i++){let code=(a[i*4]>>6)*16+(a[i*4+1]>>6)*4+(a[i*4+2]>>6),area=1+((i%64)>>5)+2*(i>>11);f[code]+=2;f[code+area*64]++}
  return f.map(Math.sqrt)
 }
-let references
+let photoRequest=0
+const references=new Map()
+async function matchPhotos(query){
+ const rows=await Promise.all(F.map(async p=>{
+  if(!references.has(p.id))references.set(p.id,loadImage(p.img).then(img=>pixels(img,p.side)))
+  try{
+   const vector=await references.get(p.id)
+   const score=vector.reduce((sum,v,i)=>sum+v*query[i],0)/12288
+   return {id:p.id,score}
+  }catch{references.delete(p.id);return null}
+ }))
+ const ranked=rows.filter(Boolean).sort((a,b)=>b.score-a.score)
+ if(!ranked.length)throw Error('参考图未能读取，请使用离线单文件或本机服务重试。')
+ return ranked
+}
 function example(id){recognize(null,P(id).img,id)}
 async function recognize(file,url,sample){
- const box=$('#recognized');if(!url&&!file)return
+ const box=$('#recognized')
+ if(!url&&!file)return
+ const request=++photoRequest
+ const stale=()=>request!==photoRequest||box!==$('#recognized')||!modal.open
+ let src
  try{
- const a=await loadImage(url||URL.createObjectURL(file))
- a.alt='待辨识的植物照片'
- $('#upload').replaceChildren(a,$('#file'));box.innerHTML='<div class="tip">正在比对图库…</div>'
- let id,reason,label
- if(state.models.includes('qwen3-vl:4b')){
-  const c=document.createElement('canvas');let k=Math.min(1,880/Math.max(a.width,a.height));c.width=a.width*k;c.height=a.height*k;c.getContext('2d').drawImage(a,0,0,c.width,c.height)
-  const res=await api('photo',{image:c.toDataURL('image/jpeg',.9).split(',')[1]})
-  id=res.id;reason=res.reason;label=res.engine
- }else if(sample&&window.CLIP?.[sample]){
-  const item=window.CLIP[sample];id=item[0];label='CLIP · 样张推理留档';reason='前 3 个图文匹配候选为 '+item.map(i=>P(i).name).join('、')+'。'
- }else{
-  const query=pixels(a)
-  references??=Promise.all(F.filter(p=>p.side==null).map(async p=>[p.id,pixels(await loadImage(p.img))]))
-  const result=(await references).map(([i,x])=>[i,x.reduce((s,v,j)=>s+v*query[j],0)/12288]).sort((a,b)=>b[1]-a[1])
-  id=result[0][1]>.57?result[0][0]:null;label='本地相似图检索';reason='外观相似度 '+result[0][1].toFixed(2)+'，不代表识别概率。'
- }
- const p=P(id)
- box.innerHTML=`<div class="tip"><span class="muted">${label}</span><h3>${p?'候选　'+p.name:'特征不足，请换个角度'}</h3>${esc(reason)}<br>${p?.info||''}</div>${p?`<button class="solid full" onclick="show(${id})">查看${p.name}与校园位置 ${ic('arrow-right')}</button>`:''}`;icons()
- }catch(e){box.textContent=e.message}
+  if(file&&file.size>20*1024*1024)throw Error('照片超过 20 MB，请缩小后再试。')
+  src=url||URL.createObjectURL(file)
+  const img=await loadImage(src)
+  if(stale())return
+  img.alt='待辨识的植物照片'
+  $('#upload').replaceChildren(img,$('#file'));$('#file').value=''
+  box.innerHTML='<div class="tip">正在比对图库…</div>'
+  let id,reason,label,top=[],fallback=''
+  if(live&&state.models.includes('qwen3-vl:4b')){
+   const c=document.createElement('canvas'),k=Math.min(1,880/Math.max(img.naturalWidth,img.naturalHeight))
+   c.width=Math.max(1,Math.round(img.naturalWidth*k));c.height=Math.max(1,Math.round(img.naturalHeight*k))
+   c.getContext('2d').drawImage(img,0,0,c.width,c.height)
+   try{
+    const res=await api('photo',{image:c.toDataURL('image/jpeg',.9).split(',')[1]})
+    id=res.id;reason=res.reason;label=res.engine
+   }catch{fallback='本机模型暂不可用，已改为浏览器比对。'}
+  }
+  if(stale())return
+  if(!label&&sample&&window.CLIP?.[sample]){
+   top=window.CLIP[sample].slice(0,3);id=top[0];label='CLIP · 样张推理留档';reason='仅适用于该样张，请对照形态特征复核。'
+  }else if(!label){
+   const ranked=await matchPhotos(pixels(img))
+   const best=ranked[0]
+   if(best.score>.57){id=best.id;top=ranked.slice(0,3).map(r=>r.id)}
+   label='本地相似图检索 · '+ranked.length+' 张参考图'
+   reason='最高外观相似度 '+best.score.toFixed(2)+'。仅比较颜色和空间分布，分值不代表识别概率。'
+  }
+  if(stale())return
+  const p=P(id)
+  box.innerHTML=`<div class="tip"><span class="muted">${esc(label)}</span><h3>${p?'候选　'+esc(p.name):'特征不足，请换个角度'}</h3>${esc(fallback+reason)}<br>${esc(p?.info||'')}</div>
+  <div class="inline">${top.map((i,j)=>stopBtn(P(i),'候选 '+(j+1),'show('+i+')')).join('')}</div>
+  ${p?`<div class="inline block"><button class="solid" onclick="show(${id})">查看${p.name}与校园位置 ${ic('arrow-right')}</button>${top.length>1?'<button class="light" onclick="comparePlants('+top[0]+','+top[1]+')">对比前两种</button>':''}</div>`:''}`
+  icons()
+ }catch(e){if(!stale())box.textContent=e.message}
+ finally{if(!url&&src)URL.revokeObjectURL(src)}
 }
 
 const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10)
 async function journal(id=current){
- await refresh()
+ try{await refresh()}catch{return dialog('观察手记','<p class="tip">无法连接本机数据库，请重新启动本机服务后再试。</p>','notes','narrow')}
  dialog('观察手记',`<p class="muted">手记保存在当前使用的浏览器或本机数据库。审核通过后，物候观察会随对应植物一起检索，书本记载仍然保留。</p>
  <form id="obs">
  <div class="row block"><select class="flex" name="pid" aria-label="植物" onchange="document.querySelector('#where').value=P(+this.value).places[0]">${F.map(p=>`<option value="${p.id}" ${p.id==id?'selected':''}>${p.name}</option>`).join('')}</select>
- <input class="flex" name="place" id="where" placeholder="地点" required maxlength="36" value="${esc(P(id).places?.[0]||'')}"></div>
+ <input class="flex" name="place" id="where" placeholder="地点" required maxlength="36" value="${esc(id===current&&walking?walking:P(id).places?.[0]||'')}"></div>
  <div class="row block"><input class="flex" name="day" type="date" required value="${today()}" max="${today()}"><input class="flex" required maxlength="30" name="author" placeholder="记录人或昵称"></div>
  <textarea class="full" required minlength="2" maxlength="250" rows="2" name="body" placeholder="写下日期、地点之外的观察，例如花开程度或叶色变化"></textarea>
  <div class="spread block"><small>${live?'保存到本机 SQLite':'保存在当前浏览器'}　·　课堂模拟审核</small><button class="solid">提交观察</button></div></form>
- <h3>记录与审核　${state.notes.length}</h3>
+ <div class="spread"><h3>记录与审核　${state.notes.length}</h3><button class="chip" onclick="exportNotes()" ${state.notes.length?'':'disabled'}>${ic('download')}导出手记</button></div>
+ ${temporaryNotes?'<p class="notice">浏览器无法保存，请在离开本页前导出手记。</p>':''}
  <div id="log">${state.notes.map(n=>`<div class="log"><div class="spread"><b>${esc(P(n.pid).name)}　${esc(n.place)}　#${n.id}</b><span class="tag">${n.status}</span></div>
  <p>${esc(n.body)}</p><small>${esc(n.day)}　记录人 ${esc(n.author)} ${n.reviewer?'　审核人 '+esc(n.reviewer):''}</small>
  ${n.status==='待审核'?`<div class="row block"><input class="flex" id="review${n.id}" maxlength="30" placeholder="审核人"><button class="light" onclick="reviewNote(${n.id},'驳回')">驳回</button><button class="solid" onclick="reviewNote(${n.id},'通过')">通过</button></div>`:n.status==='通过'?`<button class="chip" onclick="qa('${P(n.pid).name}最近有哪些观察？',true)">重新查询</button>`:''}</div>`).join('')||'<div class="tip">还没有观察记录。提交后，可在这里检查并审核。</div>'}</div><p id="err" class="error"></p>`,'notes','narrow')
  $('#obs').onsubmit=async e=>{
   e.preventDefault();let d=Object.fromEntries(new FormData(e.target));d.pid=+d.pid
-  try{if(!d.body.trim()||!d.author.trim()||!d.place.trim())throw Error('请填完整')
-   if(live)await api('submit',d);else{state.notes.unshift({...d,status:'待审核',id:state.notes.length+1});saveNotes()}
-   journal(d.pid)
-  }catch(e){$('#err').textContent=e.message}
+  const button=e.target.querySelector('button')
+  if(button.disabled)return
+  button.disabled=true
+  try{
+   for(const key of ['body','place','author'])d[key]=d[key].trim()
+   if(d.body.length<2||!d.author||!d.place||d.day>today())throw Error('请填全观察记录，正文至少两个字')
+   if(live)await api('submit',d);else{state.notes.unshift({...d,status:'待审核',id:state.notes.reduce((n,row)=>Math.max(n,row.id),0)+1});saveNotes()}
+   if(button.isConnected&&modal.open)await journal(d.pid)
+  }catch(e){button.disabled=false;if(button.isConnected)$('#err').textContent=e.message}
  }
 }
-function saveNotes(){try{localStorage.setItem('flora-notes',JSON.stringify(state.notes))}catch{msg('浏览器未开放存储，记录仅在本页保留')}}
+function saveNotes(){temporaryNotes=!writeLocal('flora-notes',state.notes)}
+function exportNotes(){
+ const data=state.notes.map(n=>({...n,plant:P(n.pid).name}))
+ const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}))
+ const link=document.createElement('a');link.href=url;link.download='复旦草木志-观察手记-'+today()+'.json'
+ link.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
+}
 async function reviewNote(id,status){
  let reviewer=$('#review'+id).value.trim(),n=state.notes.find(x=>x.id===id)
- if(!reviewer){$('#review'+id).focus();return}
+ if(!n||n.status!=='待审核')return
+ if(!reviewer){$('#err').textContent='请填写审核人';$('#review'+id).focus();return}
  try{if(live)await api('review',{id,status,reviewer});else{Object.assign(n,{status,reviewer});saveNotes()}
- if(!panel.hidden&&current===n.pid){await refresh();show(n.pid,walking)}
+ if(!panel.hidden&&current===n.pid){const touring=panel.querySelector(".tourNav")!==null;await refresh();show(n.pid,walking,touring,fromAtlas)}
  journal(n.pid)}catch(e){$('#err').textContent=e.message}
 }
 function about(id=37){
- let p=P(id)
+ let p=P(id),focus=p.places.find(n=>['光华楼','曦园','燕园','相辉堂'].includes(n))
  dialog('校园植物知识库',`<div class="spread"><div class="tag">${ic('database')}${live?'SQLite 本地服务':'课堂展示'}　/　364 条记录　25 种导览植物　/　10 处实景</div><button class="chip" onclick="atlas('','all')">查原表</button></div>
  <div class="tip">从一张照片，到一条新的校园观察<br>需求分析 → 图文采集与编码 → 图谱和数据库 → 检索增强问答 → 导览 Agent → 人工审核与更新 ↺</div>
  <div class="spread block"><h3 style="margin:0">查看关系路径</h3><select onchange="about(+this.value)">${F.map(x=>`<option value="${x.id}" ${x.id===id?'selected':''}>${x.name}</option>`).join('')}</select></div>
@@ -268,7 +263,7 @@ function about(id=37){
  <div><span>观${p.event}</span>${p.months.join('、')} 月</div>
  <div><span>分布于</span>${p.places.map(x=>`<button class="chip" onclick="show(${id},'${x}')">${x}</button>`).join(' ')}</div>
  ${p.pair?`<div><span>易混淆</span><button class="chip" onclick="about(${p.pair})">${P(p.pair).name}</button> → ${P(p.pair).places[0]}</div>`:''}
- ${state.notes.filter(n=>n.pid==id&&n.status==='通过').map(n=>`<div><span>新观察</span>#${n.id}　${esc(n.place)}　${n.day}</div>`).join('')}
+ ${state.notes.filter(n=>n.pid==id&&n.status==='通过').map(n=>`<div><span>新观察</span>#${n.id}　${esc(n.place)}　${esc(n.day)}</div>`).join('')}
  </div></div>
  ${['光华楼','曦园','燕园','相辉堂'].includes(focus)?'<button class="chip block" onclick="panorama('+({'光华楼':4,'曦园':0,'燕园':1,'相辉堂':8}[focus])+')">360° 查看校园实景 ↗</button>':''}
  <div class="block">${meta(p)}</div>
@@ -283,7 +278,8 @@ function staticTour(){
  fly('')
  return {model:window.PLAN,fly,go,month(){},zoom(){}}
 }
-try{world=campus()}catch(e){document.body.classList.add('noGL');world=staticTour()}
+restoreRoute()
+try{world=campus();world.month(month)}catch(e){document.body.classList.add('noGL');world=staticTour()}
 
 refresh().catch(()=>{live=false;refresh().catch(()=>{})});ribbon();activate('home')
 

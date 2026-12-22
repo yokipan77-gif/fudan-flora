@@ -178,3 +178,90 @@ body.noGL:not(.open):not(.demonstrate):not(.clean) #scene:after{content:"当前�
 @media(max-width:365px){nav button{font-size:12px;padding:9px 3px}#intro button svg{display:none}#intro button{padding:10px 11px}}
 
 @media(max-width:440px){#intro button{margin-right:5px;height:41px;vertical-align:middle}#intro button:last-child{margin-right:0}#ribbon .stop{min-width:107px}}
+
+/* 导览控制与图鉴 */
+:focus-visible{outline:3px solid #b35821;outline-offset:3px}
+button:disabled{cursor:default;opacity:.45}
+.planButton{background:#fffef8f2;box-shadow:var(--shadow);font-weight:600;padding:12px 18px;border-radius:26px;margin-left:8px}
+#intro{max-width:min(94vw,620px)}
+#sub{max-width:37em;overflow-wrap:anywhere}
+#ribbon.longTrip{max-width:93vw;overflow:auto}
+.cardActions,.tourNav,.routeTop,.atlasSearch,.atlasFilters,#compareBar:not([hidden]),.tripRow{display:flex;gap:8px;align-items:center}
+.cardActions,.tourNav,.routeTop{flex-wrap:wrap;margin-bottom:12px}
+.cardActions button,.tourNav button{flex:auto;padding:7px 8px}
+.chip[aria-pressed=true]{color:#fff;background:var(--g);border-color:var(--g)}
+.favorite[aria-pressed=true] svg{fill:currentColor}
+.chip svg.lucide{height:16px;width:16px}
+.routeTop select{padding:6px 10px}
+.planner,.duoGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+.planner section{min-width:0}
+.planner h3{margin:0}
+.planner section>.spread{min-height:52px}
+.planner select{padding:7px 10px;font-size:14px}
+.tripRow{border-top:1px solid var(--edge);padding:12px 0;gap:6px;font-size:14px}
+.tripRow .shot{height:50px;width:50px;border-radius:11px}
+.tripRow>button{height:34px;width:31px;border-radius:50%}
+.tripRow>button:enabled:hover{background:var(--pale)}
+.tripRow .inline{margin-top:5px;gap:4px}
+.tripRow .chip{padding:4px 8px}
+#tripStops small{display:block}
+#tripPool{max-height:46dvh;overflow:auto;overscroll-behavior:contain}
+.sequence{width:20px;font:italic 18px Georgia;color:var(--g)}
+#tripMessage{font-size:14px;color:#935327;min-height:27px;margin:8px 0}
+.atlasSearch input{flex:1}
+.atlasFilters{margin-top:9px}
+.atlasFilters select{font-size:14px;background:var(--pale);border:0;padding:8px 10px}
+.atlasDialog .gridbox{max-height:49dvh;overscroll-behavior:contain}
+.atlasDialog .entry{border:1px solid var(--edge);border-radius:17px;min-width:0;background:#f5f6ef;display:flex;flex-direction:column}
+.atlasDialog .entry:hover{background:#edf2e7}
+.atlasDialog .tile{width:100%;flex:1;background:none}
+.entry>.spread{padding:0 9px 9px;gap:4px}
+.entry .chip{padding:5px 9px;font-size:12px}
+.emptyAtlas{grid-column:1/-1}
+#compareBar{margin-top:12px;flex-wrap:wrap}
+#compareBar .solid{margin-left:auto;padding:8px 15px}
+.duoGrid section{overflow-wrap:anywhere;font-size:15px}
+.duoGrid .shot{height:clamp(100px,20vh,208px)}
+.duoGrid .favorite{margin-top:8px}
+.duoGrid .latin{font-size:14px;line-height:1.5}
+.fieldTitle{font-size:13px;letter-spacing:2px;color:var(--g);margin:18px 0 5px;padding-top:10px;border-top:1px solid var(--edge)}
+#catalog .tile b{font:600 17px var(--serif)}
+#log[hidden]{display:none}
+#panel .tip,.qaresult,.tip{overflow-wrap:anywhere}
+@media(max-width:1000px){
+ #intro{max-width:82vw}#intro button{font-size:13px;padding:10px 12px;gap:5px;margin-left:2px}
+}
+@media(max-width:800px){
+ .planner{grid-template-columns:minmax(0,1fr);gap:6px}
+ #tripPool{max-height:32dvh}
+ .atlasFilters{display:grid;grid-template-columns:.85fr 1.12fr 1.2fr auto;gap:4px}
+ .atlasFilters select,.atlasFilters .chip,#scope{padding:8px 5px;font-size:13px}
+ .duoGrid{gap:12px}
+ .entry .chip{padding:5px 7px}
+ .atlasDialog{padding:14px}
+ .atlasDialog .bar{margin-bottom:10px}
+ #intro{width:max-content;max-width:85vw}
+ #intro button{margin:0;display:flex;width:100%;font-size:14px}
+ #intro{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;width:min(78vw,328px)}
+ #intro h1,#intro .eyebrow,#sub{grid-column:1/-1;margin:0}
+ #intro h1{font-size:clamp(24px,6.6vw,32px)}
+ #intro #sub{font-size:13px}
+ #tools{right:2%}
+}
+@media(max-width:390px){
+ .entry .chip{padding:5px 6px;font-size:12px;gap:3px}
+ .entry .chip svg{display:none}
+ .atlasDialog .grid{gap:6px}.entry>.spread{padding:0 5px 7px}
+ .tripRow{gap:3px}.tripRow .shot{width:39px;height:39px}
+ .tripRow>button{width:27px}
+ #compareBar .chip,#compareBar .solid{padding:6px;font-size:12px}
+ .routeTop{gap:4px;font-size:13px}.routeTop .chip{padding:6px}
+ #intro{max-width:78vw}
+ #intro button{font-size:13px}
+}
+@media(max-height:570px) and (orientation:landscape){
+ #intro{top:80px}#intro h1{font-size:26px}#intro .eyebrow,footer{display:none}
+ #ribbon{bottom:8px;padding:4px 9px}#tools{bottom:12px}
+ #tools button{height:34px}.stop .shot{height:38px;width:38px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}

@@ -42,25 +42,35 @@ function sphere(){
  function rotate(val){if(!rate&&val){seen=0;requestAnimationFrame(animate)}rate=val}
  async function load(p,token,lecture){
   rotate(0)
-  let maps=await Promise.all(faces.map((_,i)=>new T.TextureLoader().loadAsync(panoSrc(p[0],i))))
+  const textures=await Promise.allSettled(faces.map((_,i)=>new T.TextureLoader().loadAsync(panoSrc(p[0],i))))
+  const maps=textures.filter(t=>t.status==='fulfilled').map(t=>t.value)
+  if(maps.length!==faces.length){maps.forEach(m=>m.dispose());throw Error('缺少全景图')}
   if(token!==panToken){maps.forEach(m=>m.dispose());return}
   faces.forEach((f,i)=>{const m=maps[i];m.colorSpace=T.SRGBColorSpace;f.material.map?.dispose();f.material.map=m;f.material.needsUpdate=true})
-  yaw=p[2]+(lecture?11:0);pitch=p[3];camera.fov=p[0]===3?88:70;size();$('#real').hidden=false
-  if(lecture)rotate(.0009)
+  yaw=p[2]+(lecture?11:0);pitch=p[3];camera.fov=p[0]===3?88:70;c.hidden=false;size();$('#real').hidden=false
+  if(lecture&&!matchMedia("(prefers-reduced-motion: reduce)").matches)rotate(.0009)
  }
- return {load,rotate,zoom}
+ function dispose(){
+  rotate(0);removeEventListener('resize',size)
+  for(const f of faces){f.geometry.dispose();f.material.map?.dispose();f.material.dispose()}
+  c.remove();gl.dispose()
+ }
+ return {load,rotate,zoom,dispose}
 }
 function leavePano(){
- panToken++;station=-1;vista?.rotate(0);$('#real').hidden=true;$('#walk').hidden=true;document.body.classList.remove('panoramic')
+ panToken++;station=-1;vista?.rotate(0);$('#real').hidden=true;$('#walk').hidden=true;document.body.classList.remove('panoramic','miniView')
 }
 function panoSlide(i){
  const p=POI[i],token=++panToken
- try{vista??=sphere();return vista.load(p,token,true).catch(leavePano)}catch{leavePano()}
+ if(document.body.classList.contains('noGL'))return
+ try{vista??=sphere();return vista.load(p,token,true).catch(()=>{if(token===panToken)leavePano()})}catch{leavePano()}
 }
 function inRoute(i,d){return (i<5?0:5)+((i%5+d+5)%5)}
 async function panorama(i=0){
  quit();window.speechSynthesis?.cancel();panel.hidden=true;document.body.classList.remove('open','clean')
  const token=++panToken
+ $('#real').hidden=false
+ if(vista)$('#real canvas').hidden=true
  station=i
  const p=POI[i],start=i<5?0:5,place=p[1],plant=P(p[4]),matches=DATA.campus.find(o=>o.name===place)
  document.body.classList.add('panoramic');$('#real').style.backgroundImage='url('+panoSrc(p[0],(Math.round(p[2]/90)+4)%4)+')'
@@ -76,7 +86,7 @@ async function panorama(i=0){
  <a class="credit" href="${siteLink}fdqj/cg3/cg3/fudan.html?node=node${p[0]}" target="_blank" rel="noopener">全景影像与路线来源　复旦大学校园景观导览系统 ↗</a>
  <div class="spin"><button onclick="vista?.rotate(.003)" title="自动环视">${ic('rotate-cw')}</button><button title="停止环视" onclick="vista?.rotate(0)">${ic('pause')}</button><button title="放大" onclick="vista?.zoom(-10)">${ic('plus')}</button><button title="缩小" onclick="vista?.zoom(10)">${ic('minus')}</button></div>`
  icons()
- try{if(document.body.classList.contains('noGL'))throw Error();vista??=sphere();await vista.load(p,token,false)}catch(e){if(token===panToken){$('#real').hidden=false;$('#real').querySelector('canvas')?.remove();vista=null;$('#walk .spin').hidden=true;$('#walk .credit').textContent='静态预览 · 打开复旦官方全景'}}
+ try{if(document.body.classList.contains('noGL'))throw Error();vista??=sphere();await vista.load(p,token,false);if(token===panToken)$("#real canvas").hidden=false}catch(e){if(token===panToken){$('#real').hidden=false;vista?.dispose();vista=null;$('#walk .spin').hidden=true;$('#walk .credit').textContent='静态预览 · 打开复旦官方全景'}}
 }
 addEventListener('keydown',e=>{
  if(station<0||modal.open)return
