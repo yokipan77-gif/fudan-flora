@@ -6,6 +6,8 @@ WEB=ROOT/'web'
 DATA=json.loads((WEB/'data.js').read_text(encoding='utf8').split('=',1)[1])
 P={p['id']:p for p in DATA['plants']}
 FEATURED=DATA['featured']
+# 与静态网页使用相同的校订回答，不执行 JavaScript 或读取未校订的实验输出。
+CASES=json.JSONDecoder().raw_decode((WEB/'cases.js').read_text(encoding='utf8').split('window.CASES=',1)[1].lstrip())[0]
 # Git 只跟踪不含手记的初始库。个人副本与临时日志位于 .local/。
 DB=Path(os.getenv('FLORA_DB',str(ROOT/'.local'/'flora.db')))
 def prepare_local():
@@ -93,9 +95,17 @@ def index():
                 db.execute('UPDATE card SET vec=? WHERE id=?',(struct.pack('<%df'%len(v),*v),r['id']))
             db.commit()
             print(j+len(batch),len(vs[0]),flush=True)
+def approved(db):
+    return db.execute("SELECT * FROM note WHERE status='通过' ORDER BY day DESC,id DESC")
+
+def field(item,key):
+    value=item[key]
+    if not isinstance(value,str):raise ValueError('请填写有效文本')
+    return value.strip()
+
 def review(item):
-    i=int(item['id']);state=item['status'];reviewer=str(item['reviewer']).strip()[:30]
-    if state not in ['通过','驳回'] or not reviewer:raise ValueError('请指定审核人和处理结果')
+    i=int(item['id']);state=item['status'];reviewer=field(item,'reviewer')
+    if state not in ['通过','驳回'] or not 0<len(reviewer)<=30:raise ValueError('请指定审核人和处理结果')
     with connect() as db:
         row=db.execute('SELECT * FROM note WHERE id=?',(i,)).fetchone()
         if not row:raise ValueError('没有找到记录')
@@ -110,7 +120,7 @@ def review(item):
 def submit(item):
     pid=int(item['pid']);date=datetime.date.fromisoformat(item['day'])
     if pid not in P or date>datetime.date.today():raise ValueError('请核对物种与观察日期')
-    place,body,author=[str(item[k]).strip() for k in ('place','body','author')]
+    place,body,author=[field(item,k) for k in ('place','body','author')]
     if not (0<len(place)<=36 and 2<=len(body)<=250 and 0<len(author)<=30):raise ValueError('请填全观察记录')
     with connect() as db:
         i=db.execute("INSERT INTO note(pid,place,day,body,author) VALUES(?,?,?,?,?)",(pid,place,str(date),body,author)).lastrowid

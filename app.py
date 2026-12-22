@@ -25,7 +25,11 @@ class Guide(SimpleHTTPRequestHandler):
             size=int(self.headers.get('Content-Length',0))
             if not 0<size<=6000000:raise ValueError('文件过大或为空')
             d=json.loads(self.rfile.read(size))
-            if self.path=='/api/ask':result=agent.ask(str(d['q']),int(d.get('month',4)))
+            if not isinstance(d,dict):raise ValueError('请使用 JSON 对象')
+            if self.path=='/api/ask':
+                month=d.get('month',4)
+                if isinstance(month,str) and month.isdecimal():month=int(month)
+                result=agent.ask(d['q'],month)
             elif self.path=='/api/photo':result=agent.identify(d['image'])
             elif self.path=='/api/submit':result=submit(d)
             elif self.path=='/api/review':result=review(d)
