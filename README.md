@@ -1,12 +1,12 @@
 # 复旦草木志 · 双人开发版
 
-[公开漫游](https://fudan-flora.yokipan77.chatgpt.site/)　｜　[私有代码仓库](https://github.com/yokipan77-gif/fudan-flora)　｜　[数据字典](docs/DATA.md)
+[公开漫游](https://fudan-flora.yokipan77.chatgpt.site/)　｜　[公开代码仓库](https://github.com/yokipan77-gif/fudan-flora)　｜　[在线编辑](https://github.dev/yokipan77-gif/fudan-flora)　｜　[数据字典](docs/DATA.md)
 
 这是复旦大学邯郸校区植物导览课程作品。公开站供体验。代码改动先在自己的电脑预览，合并到 GitHub 后仍需重新发布 Sites。
 
 ## 第一次打开
 
-1. 收到 GitHub 邀请后，用受邀账号接受。两人都用各自的 GitHub 账号克隆同一个仓库。只想先查看或改动源码，可以直接解压开发包。
+1. 任何人都可以查看、下载或克隆代码。登录 GitHub 后，可在文件页点击铅笔图标修改文件，按提示创建个人副本（Fork），再提交合并请求（Pull Request）。也可以直接解压开发包。
 2. 在 VS Code 或 Codex 中打开**包含 app.py 的整个目录**。安装 Python 3.10 或更高版本。在 Windows 双击 `start.bat`，或在该目录运行 `python -B app.py`。macOS 可将命令中的 python 换成 python3。
 3. 程序只监听本机，自动打开带有 `?db=1` 的开发页面。修改网页文件后刷新页面即可。修改 Python 或数据文件后重启程序。按 Ctrl+C 结束服务。
 4. 只需查看网页时可运行 `python -m http.server 8080 --bind 127.0.0.1 --directory web`，然后访问 http://127.0.0.1:8080/ 。该模式与公开站一样在浏览器保存自己的手记。
@@ -14,6 +14,8 @@
 上面两种模式均无需 Ollama、密钥、Node.js 或模型权重。开发版只在本机有可用模型时调用。静态版使用图谱关系、中文词项检索及预先生成并校订的示例。照片在访客设备中比对。不要把账号密码、API 密钥或登录文件发给对方。
 
 ## 分开写代码，同一个仓库合并
+
+以下命令适用于已接受写入邀请的协作者。其他贡献者可先 [Fork 仓库](https://github.com/yokipan77-gif/fudan-flora/fork)，克隆自己的副本并新建工作分支。
 
 仓库提供两个起始分支。地图同学用 `codex/map-scene`，知识库同学用 `codex/knowledge`。下面的示例由地图同学执行，另一人把分支名替换为自己的即可。
 
