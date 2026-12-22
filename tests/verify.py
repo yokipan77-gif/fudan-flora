@@ -1,14 +1,13 @@
 """只读校验交付库，在临时副本中实测审核与检索。"""
 from pathlib import Path
-import tempfile, sys, shutil, json
+import tempfile, sys, shutil, unittest
+from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import know as k,agent as a
 def verify():
-    original=k.DB
-    assert k.stats()['vec']==364
-    with tempfile.TemporaryDirectory() as t:
-        k.DB=Path(t)/'copy.db'
-        shutil.copyfile(original,k.DB)
+    with tempfile.TemporaryDirectory() as t, patch.object(k,'DB',Path(t)/'copy.db'), patch.object(a,'encode',return_value=None):
+        shutil.copyfile(k.ROOT/'data'/'seed.sqlite3',k.DB)
+        assert k.stats()==dict(card=364,vec=364,node=813,edge=925,note=0)
         k.init()
         print(k.stats())
         db=k.connect()
@@ -21,7 +20,6 @@ def verify():
         assert not any(int(x['pid'])==185 for x in a.season(db,6,'曦园'))
         assert db.execute("select count(*) from edge where rel='曾有记录' and s='植物:185' and t='地点:曦园'").fetchone()[0]==1
         db.close()
-        a.encode=lambda q:None  # 专门测试没有推理服务时的查询
         result=a.ask('和桂花容易混淆的植物在哪里？',gen=False)
         assert 18 in result['ids'] and '桂花 → 易混淆 → 女贞 → 一教' in result['paths']
         assert a.ask('月球上有几座城市？',gen=False)['ids']==[]
@@ -33,6 +31,8 @@ def verify():
         assert '样例记录' in a.ask('银杏',gen=False)['notes'][0]
         assert k.stats()['node']>=814 and k.stats()['edge']==927
         print('SQLite integrity, 364 vectors, images, 12 months, two-hop, temporal provenance, refusal and review OK')
-        k.DB=original
-if __name__=='__main__':verify()
+if __name__=='__main__':
+    verify()
+    suite=unittest.defaultTestLoader.discover(str(Path(__file__).parent),pattern='test_queries.py')
+    if not unittest.TextTestRunner().run(suite).wasSuccessful():sys.exit(1)
 
