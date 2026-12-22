@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#164d3f"><meta name="description" content="沿复旦大学邯郸校区的三维地图，寻找四季草木。学生课程作品，地点与花期仅作导览示意。"><meta property="og:title" content="复旦草木志 · 邯郸校区四季漫游"><meta property="og:description" content="在三维地图和实景全景中认识校园植物，探索每月三站路线。"><meta property="og:image" content="fallback.webp"><title>复旦草木志 · 邯郸校区植物漫游</title><link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head><body>
+<div id="scene"><div id="labels"></div></div>
+<div id="veil"></div>
+<header>
+<button class="brand" onclick="home()"><span class="seal"><i data-lucide="sprout"></i></span><b>复旦草木志</b></button>
+<nav>
+<button data-tab="home" onclick="home()"><i data-lucide="map"></i>校园漫游</button>
+<button data-tab="atlas" onclick="atlas()"><i data-lucide="book-open"></i>植物图鉴</button>
+<button data-tab="qa" onclick="qa()"><i data-lucide="messages-square"></i>问向导</button>
+<button data-tab="photo" onclick="photo()"><i data-lucide="scan-line"></i>拍照识花</button>
+<button data-tab="notes" onclick="journal()"><i data-lucide="notebook-pen"></i>观察手记</button>
+</nav>
+<button class="source" onclick="about()"><i data-lucide="network"></i><span>知识库</span></button>
+</header>
+<section id="intro">
+ <div class="eyebrow">邯郸校区　/　四季植物漫游</div>
+ <h1 id="heading"></h1><p id="sub"></p>
+ <button class="solid" id="start" onclick="tour(0)"><i data-lucide="route"></i>开始导览</button><button id="classroom" onclick="demo()"><i data-lucide="presentation"></i>课堂演示</button><button id="goReal" onclick="panorama(4)"><i data-lucide="view"></i>实景漫游</button>
+</section>
+<div id="tools">
+ <button id="navMap" title="校园地图 · 选择地点" onclick="campusMap()"><i data-lucide="map-pinned"></i><span>地图</span></button>
+ <button title="重置全景" onclick="home()"><i data-lucide="compass"></i></button>
+ <button title="放大" onclick="world?.zoom(.82)"><i data-lucide="plus"></i></button>
+ <button title="缩小" onclick="world?.zoom(1.22)"><i data-lucide="minus"></i></button>
+ <button title="纯景模式，按 Esc 返回" onclick="scenery()"><i data-lucide="maximize"></i></button>
+</div>
+<div id="ribbon"></div>
+<footer><span>学生课程作品　·　导览示意</span><span>左键旋转　右键平移　滚轮缩放　WASD 移动</span></footer>
+<aside id="panel" hidden></aside>
+<button id="return" onclick="scenery()">返回导览</button>
+<div id="real" hidden></div><div id="walk" hidden></div><div id="stage" hidden></div><dialog id="modal"></dialog>
+<div id="toast" hidden></div>
+<script src="three.min.js"></script><script src="icons.js"></script><script src="data.js"></script>
+<script src="plan.js"></script><script src="scene.js"></script><script src="cases.js"></script><script src="ui.js"></script>
+<script src="panorama.js"></script><script src="map.js"></script><script src="demo.js"></script></body></html>
