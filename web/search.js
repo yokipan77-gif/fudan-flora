@@ -49,7 +49,7 @@ function floraEntities(q){
  }
  return {ids:ids.slice(0,4),rest:q}
 }
-function localAsk(q){
+function localAsk(q,noteRows=state.notes){
  q=q.trim().slice(0,350)
  const result={question:q,answer:'',ids:[],baseline:[],dense:false,archived:false,mode:'植物问答',paths:[],
   month,place:'',notes:[],referenceOnly:[],engine:'本地检索 · 证据摘录'}
@@ -116,7 +116,7 @@ function localAsk(q){
   }
  }
  const localDay=new Date(now-now.getTimezoneOffset()*60000).toISOString().slice(0,10)
- const recent=state.notes.filter(n=>n.status==='通过'&&P(+n.pid)&&(!ids.length||ids.includes(+n.pid))&&
+ const recent=noteRows.filter(n=>n.status==='通过'&&P(+n.pid)&&(!ids.length||ids.includes(+n.pid))&&
   (!place||n.place.includes(place))&&(!year||n.day.startsWith(year+'-'))&&
   (!(nums.length||relative)||Number(n.day.slice(5,7))===mm)&&(!dayMatch||Number(n.day.slice(8,10))===Number(dayMatch[1]))&&(!/今天|今日/.test(q)||n.day===localDay))
   .sort((a,b)=>b.day.localeCompare(a.day)||b.id-a.id)
