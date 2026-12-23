@@ -154,7 +154,7 @@ body:not(.open) #navMap:focus-visible{outline:3px solid white;outline-offset:-4p
 body{font-size:16px}
 #scene,#real{background:#dfede5 url(fallback.webp) center/cover no-repeat}
 #scene canvas,#real canvas{display:block}
-.noGL #scene canvas,.noGL #labels,.noGL #tools button:not(#navMap),.noGL button[onclick*="walking,false,true"],.noGL footer span+span{display:none}
+.noGL #scene canvas,.noGL #labels,.noGL #tools button:not(#navMap),.noGL button[onclick="inspectPlant()"],.noGL footer span+span{display:none}
 body.noGL:not(.open) #tools{display:flex}
 body.noGL:not(.open):not(.demonstrate):not(.clean) #scene:after{content:"当前为静态预览，点地图选地点";font-size:13px;top:auto;bottom:157px;left:4%;height:auto;max-width:72%;padding:6px 12px}
 .noGL.open #scene:after,.noGL.demonstrate #scene:after{display:none}
@@ -265,3 +265,10 @@ button:disabled{cursor:default;opacity:.45}
  #tools button{height:34px}.stop .shot{height:38px;width:38px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+#panel .restoreCard{display:none}
+@media(max-width:800px){
+ #panel.closeUp{padding:6px}
+ #panel.closeUp>:not(.restoreCard){display:none}
+ #panel.closeUp .restoreCard{display:flex;width:100%;justify-content:center;align-items:center;gap:8px;color:var(--g);padding:10px}
+}

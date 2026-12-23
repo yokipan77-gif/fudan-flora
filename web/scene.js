@@ -356,7 +356,22 @@ function campus(){
        let px=x+(cx-x)*f+cos(theta)*r,py=y+(cy-y)*f+sin(theta)*r
        g.save();g.translate(px,py);g.rotate(willow?R(-.56,.56):theta)
        let tone=clamp(bright+R(-22,21),32,99)
-       if(bloom){
+       if(kind==='枫'){
+        g.fillStyle='hsl(10 12% '+tone+'%)'
+        g.beginPath()
+        for(let n=-3;n<=3;n++){
+         const a=n*.69,len=29-3*Math.abs(n),pt=(t,r)=>g.lineTo(sin(t)*r,-cos(t)*r)
+         pt(a-.345,6);pt(a-.19,len*.56);pt(a,len);pt(a+.19,len*.56);pt(a+.345,6)
+        }
+        g.fill()
+        for(let n=-3;n<=3;n++)stroke(0,0,sin(n*.69)*17,-cos(n*.69)*17,.8,'#fff1c866')
+       }else if(kind==='杉'){
+        stroke(0,22,0,-22,1.6,'#87623b')
+        g.fillStyle='hsl(35 10% '+tone+'%)'
+        for(let n=-4;n<=4;n++)for(let side of [-1,1]){
+         g.beginPath();g.ellipse(side*6,4*n,10-Math.abs(n),1.6,-side*.46,0,TAU);g.fill()
+        }
+       }else if(bloom){
         g.fillStyle='hsl('+R(334,357)+' 85% '+clamp(tone+19,75,99)+'%)'
         for(let k=0;k<5;k++){g.rotate(TAU/5);g.beginPath();g.ellipse(6,0,7,5,0,0,TAU);g.fill()}
         g.fillStyle='#bf585b';g.fillRect(-2,-2,4,4)
@@ -373,14 +388,18 @@ function campus(){
    return map
  }
  const broad=foliage('叶'),pink=foliage('花'),willow=foliage('柳')
+ // 额外的叶形纹理使用独立的随机序列，保持原有校园布局。
+ const layoutSeed=seed,leafMaps={枫:foliage('枫'),杉:foliage('杉')}
+ seed=layoutSeed
  const leaves={},palette={
+  '紫':[0xa14b66,0x843c56,0xa14346,0x824742],
   '樟':[0x569348,0x426c39,0x758641,0x53673c],'梧':[0x9ec456,0x648d39,0xd88932,0x9a7349],
   '樱':[0xffe5eb,0x568239,0xd77947,0x936342],'杉':[0x688e4c,0x39653a,0xbc5d28,0x784631],
   '杏':[0xace451,0x789338,0xffcb29,0xc1953e],'柳':[0x99b73d,0x7c9d40,0xb7a143,0xab7e48],
   '枫':[0xb26937,0x799136,0xdf391a,0xaf4517],'丛':[0x759738,0x527834,0x777928,0x656d42]
  }
  for(let k of Object.keys(palette)){
-  let m=mat({map:k==='柳'?willow:k==='樱'?pink:broad,side:T.DoubleSide,alphaTest:.39})
+  let m=mat({map:leafMaps[k]||(k==='柳'?willow:k==='樱'?pink:broad),side:T.DoubleSide,alphaTest:.39})
   m.shadowSide=T.DoubleSide;m.userData.leaf=k;m.forceSinglePass=true
   m.onBeforeCompile=s=>{
    s.fragmentShader=s.fragmentShader.replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\nnormal=normalize(normal*.48+mat3(viewMatrix)*vec3(.1,.82,.07));')
@@ -393,17 +412,38 @@ function campus(){
     const flower=k==='樱'&&m>=3&&m<=4
     const mt=leaves[k]
     mt.color.set(flower?0xfff4f3:k==='樱'&&m===2?0xffe3d6:palette[k][m===10||m===11?2:m===12||m<=2?3:m<=5?(k==='樱'?1:0):1])
+    if(m===12&&k==='枫')mt.color.set(0xff3022)
+    if(m===12&&k==='杉')mt.color.set(0xe27633)
     if(k==='樱')mt.map=flower||m===2?pink:broad
-    mt.alphaTest=(m===1||m===12)&&!['樟','丛'].includes(k)?.84:.39
+    mt.alphaTest=(m===1||m===12)&&!['樟','丛','枫','杉'].includes(k)?.84:.39
    }
-   for(let b of summer)b.visible=m>=5&&m<=9
+   for(let b of summer)b.visible=b.material.userData.months?.includes(m)??(m>=5&&m<=9)
    renderer.shadowMap.needsUpdate=dirty=true
  }
  function tuft(x,y,z,w,h,kind,lum,a=R(0,TAU),rx=R(-.81,.65),rz=R(-.64,.64),cell=''){
   let q=clamp(lum,.28,1.32);col.setRGB(q*R(.92,1.09),q,q*R(.86,1.1))
   inst(plane,leaves[kind],col,x,y,z,w,h,1,a,rx,rz,cell)
  }
- function tree(x,z,h,k='樟',quality=1){
+ const specimens=[]
+ // 图书馆近景水杉的轮生枝沿主干逐层收窄，叶片贴着枝条排列。
+ function redwood(x,z,h,code,c){
+  beam(v(x,0,z),v(x,h*.65,z),h*.019,c,bark,cone,h*.019,code)
+  beam(v(x,h*.65,z),v(x,h*.99,z),h*.010,c,bark,cone,h*.010,code)
+  for(let level=0;level<19;level++){
+   const t=level/19,y=h*(.18+.81*t),radius=h*(.205-.188*t)*R(.87,1.09)
+   for(let j=0;j<7;j++){
+    const a=level*2.4+j*TAU/7,l=radius*R(.76,1.14)
+    const tip=v(x+sin(a)*l,y+l*(t*.54+R(-.10,.13)),z+cos(a)*l)
+    beam(v(x,y,z),tip,l*.023,c,bark,cone,l*.023,code)
+    for(let i=0;i<3;i++){
+     const q=tip.clone().lerp(v(x,y,z),.25*i),w=h*.046+l*.46
+     tuft(q.x,q.y+w*.13,q.z,w,w*.69,'杉',R(.72,1.12)+t*.19,a+R(-.6,.6),R(-1.28,-.3),R(-.64,.64),code)
+    }
+   }
+  }
+  shade(x,z,h*.45,h*.38,.035)
+ }
+ function tree(x,z,h,k='樟',quality=1,accent=null,detail=false){
   if(paths.some(([a,b,c,d,w,k])=>{
     if(k!==1)return false
     let t=clamp(((x-a)*(c-a)+(z-b)*(d-b))/((c-a)**2+(d-b)**2),0,1)
@@ -415,7 +455,9 @@ function campus(){
   const barkM=isCherry?darkBark:bark,c=pick([0xf1eadd,0xb3ada4,0xa9947e,0xb8a999])
   skipTree=blocks.some(([a,b,w,d,t])=>Math.abs((x-a)*cos(t)-(z-b)*sin(t))<w*.5+1.4&&Math.abs((z-b)*cos(t)+(x-a)*sin(t))<d*.5+1.4)
   let top=v(x+R(-.48,.48)*size*4,trunk,z+R(-1,1)*size)
+  if(!skipTree&&!isShrub&&quality)specimens.push([x,z,h,k])
   if(!skipTree&&!isShrub&&quality)groves.push([x,z,width*.86])
+  if(detail&&isPine&&!skipTree)return redwood(x,z,h,code,c)
   if(!isShrub){
    let p=v(x,0,z),mid=top.clone().lerp(p,.54);mid.x+=size*.49
    beam(p,mid,size*1.34,c,barkM,cone,size*1.34,code);beam(mid,top,size,c,barkM,cone,size,code)
@@ -438,6 +480,13 @@ function campus(){
     const ang=a+i*2.4,s=i===0?0:R(.15,.49)*w,dx=cos(ang)*s,dz=sin(ang)*s,y=b.y+w*R(-.23,.17)
     let br=(.59+t*.53+max(0,y-b.y)/w)*light*R(.78,1.23)
     if(quality>1&&!isPine&&!isShrub&&i%2===1)beam(q,v(b.x+dx,y,b.z+dz),size*.17,c,barkM,cone,size*.17,code)
+    if(accent&&i%2===0){
+     const r=min(.13,h*.027)
+     for(let n=0;n<6;n++){
+      const angle=TAU*n/5,mid=n===5
+      inst(ell,accent,mid?0xffcf73:0xffffff,b.x+dx+r*cos(angle)*(mid?0:1),y+r*sin(angle)*(mid?0:1),b.z+dz,mid?r*.44:r*.86,r*.84,r*.66,ang)
+     }
+    }
     if(isWillow){
      let len=R(.25,.54)*h
      tuft(b.x+dx,b.y-len*.38,b.z+dz,w*.53,len,k,br,ang,.04,R(-.21,.21),code)
@@ -800,8 +849,86 @@ function campus(){
  for(let i=0;i<5;i++)row(1800+25*i,260,1800+25*i,1200,29,17,['樟','梧'],0,4)
  // 地图中的正门门垛
  for(let s of [-1,1])blocks.push([-221+s*15,262,16,3,0,0])
+ // 近看取景使用模型内的植株坐标，非实测点位。复用行道树时匹配实际生成位置，
+ // 避免不同设备上种植抖动让镜头落到相邻的树上。最后两列为建议观察方向。
+ const portraits=new Map()
+ function frame(id,place,x,z,h,dx,dz,kind){
+   const fir=kind==='杉',d=h*(fir?1.24:kind==='枫'?1.42:1.23),scale=d/Math.hypot(dx,dz)
+   portraits.set(id+'/'+place,[x+dx*scale,max(1.55,h*(fir?.29:.4)),z+dz*scale,x,h*(fir?.54:.60),z,fir?49:48])
+ }
+ for(const [id,place,k,u,j,dx,dz] of [
+  [72,'曦园','枫',-130,265,1,-5],[58,'燕园','枫',-440,264,-2,-5],
+  [3,'曦园','樱',-145,244,4,3],[3,'光华楼','樱',46,71,-5,1],[3,'六教','樱',-237,469,1,5],
+  [68,'光华大道','杏',-41,139,3,-4],[68,'二教','杏',-154,125,-5,3],
+  [71,'相辉堂','樟',-552,84,-5,1],[71,'理科图书馆','樟',-285,222,4,4]
+ ]){
+   let closest=Infinity
+   for(const [x,z,h,type] of specimens){
+    const d=Math.hypot(x-u,z-j)
+    if(type===k&&d<closest){closest=d;frame(id,place,x,z,h,dx,dz,k)}
+   }
+ }
+ // 补全导览中的示意植株。花果按图鉴月份显示，换站或拖动镜头后仍在原处。
+ const accents=new Map()
+ function flowering(id,color){
+   if(!accents.has(id)){
+    const m=mat({color})
+    m.userData.months=DATA.plants[id-1].months
+    accents.set(id,m)
+   }
+   return accents.get(id)
+ }
+ for(const [id,k,h,color,sites] of [
+  [50,'杉',17,0,[['理科图书馆',-284,154,5,.6]]],
+  [68,'杏',11,0,[['校史馆',-616,181,2,5]]],
+  [20,'梧',14,0,[['光华大道',-217,141,5,-3]]],
+  [58,'枫',7,0,[['曦园',-116,257,-5,-2],['逸夫科技楼',-469,34,-4,1]]],
+  [37,'樟',5,0xffbf38,[['燕园',-435,264,1,5],['曦园',-114,243,2,5],['光华楼',28,52,-3,4],['四教',-354,39,-4,3]]],
+  [18,'樟',6,0xfff4cc,[['一教',-373,160,2,5]]],
+  [15,'梧',4,0xff8da7,[['光华楼',-27,53,1,5],['曦园',-151,249,4,2]]],
+  [41,'梧',4,0xf85782,[['燕园',-437,232,-4,-1],['曦园',-149,240,4,2]]],
+  [53,'梧',7,0xfffafa,[['逸夫科技楼',-455,59,4,3]]],
+  [57,'紫',5,0xffcdd8,[['逸夫科技楼',-401,39,1,4],['曦园',-119,233,3,5]]],
+  [86,'樟',2.6,0xd31339,[['逸夫科技楼',-418,54,1,5],['曦园',-123,259,-1,-5],['燕园',-447,260,3,-4]]],
+  [102,'梧',5,0xea67b3,[['光华楼',20,53,-2,5]]],
+  [109,'樟',2.3,0xff6a91,[['光华楼',-16,41,2,5],['曦园',-126,262,1,-5],['逸夫科技楼',-444,57,-1,5]]],
+  [249,'丛',1.4,0xfffcec,[['光华楼',21,-30,1,-5],['曦园',-140,261,3,-5]]],
+  [304,'梧',3.4,0xffc830,[['理科图书馆',-276,157,1,-4],['燕园',-433,245,-4,-2],['曦园',-117,248,-1,4]]],
+  [5,'枫',8,0,[['燕园',-459,258,-5,-1],['曦园',-112,262,1,-5]]],
+  [10,'梧',8,0xff97bb,[['曦园',-154,261,-3,4]]],
+  [19,'樟',9,0xfffbe7,[['校史馆',-635,181,-2,5]]],
+  [73,'杏',10,0,[['燕园',-432,226,5,1]]],
+  [83,'丛',1.5,0xe82216,[['燕园',-443,261,2,-5],['曦园',-132,262,1,-4]]]
+ ]){
+  for(const [place,x,z,dx,dz] of sites){
+   tree(x,z,h,k,2,color?flowering(id,color):null,id===50)
+   frame(id,place,x,z,h,dx,dz,k)
+  }
+ }
+ tree(-294,154,14,'杉',2,null,true);tree(-301,154,16,'杉',2,null,true)
+ // 水生植物的焦点低于人眼。燕园池塘和综合楼水池使用独立花丛。
+ portraits.set('187/曦园',[-126,2.4,254,-128.3,1,251.9,39])
+ for(const [id,place,x,z,floating] of [[187,'燕园',-420,253,false],[185,'综合行政楼',-376,193,true]]){
+  if(floating){
+   post(x,.18,z,3.3,.36,0xbeb9a3,stone)
+   post(x,.37,z,3.05,.04,0x669594)
+  }
+  for(let i=0;i<55;i++){
+   const a=i*2.4,r=.28*sqrt(i),u=x+r*cos(a),j=z+r*sin(a),y=floating?.41+R(0,.02):R(.48,.96)
+   inst(leafDisk,lily,pick([0x508848,0x70a642,0x468353]),u,y,j,.29,.29,.29,a,-pi/2)
+   if(!floating)post(u,y/2,j,.014,y,0x598736,lily)
+   if(i%6)continue
+   if(!floating)post(u,y+.15,j,.012,.3,0x598736,lily)
+   for(let b=0;b<16;b++){
+    const t=b*2.4,l=b*.008
+    inst(ell,lotus,b<5?0xffc654:floating?0xfff7eb:0xf08aaa,u+l*sin(t),y+(floating?.085:.32),j+l*cos(t),.048,.14,.029,t,b*.084)
+   }
+  }
+  portraits.set(id+'/'+place,[x+1,2.6,z+2.4,x,floating?.45:1,z,43])
+ }
+
  finish()
- scene.children.forEach(m=>{if(m.material===fallen)m.material.color.set(0xffe8ed);if(m.material===lily||m.material===lotus)summer.push(m)})
+ scene.children.forEach(m=>{if(m.material===fallen)m.material.color.set(0xffe8ed);if(m.material?.userData.months||m.material===lily||m.material===lotus)summer.push(m)})
  tint(4)
 // 从图上坐标解算地标的三维锚点
  const labels=document.getElementById('labels'),items={},anchor={}
@@ -834,23 +961,23 @@ function campus(){
  }
  let eye=v(),focus=v(),dist=340,yaw=.23,pitch=.44,fov=46,shift=0,pose=null,active='',last=0,drag=null,nearby=false
  const shots={
- '光华楼':[[35,9,111,0,68,0,76],[-34,2.6,107,0,63,0,76]],
- '光华大道':[[-61,2.54,132,-192,3.6,131,55],[-167,1.78,132,-234,2.2,131.4,64]],
- '曦园':[[-128,4,258,-134,1.4,246,57],[-132.55,2.1,256.3,-135,1.48,241,68]],
- '燕园':[[-411,2.45,258,-425,1.7,255.7,56],[-415,1.33,256.5,-430,1.34,254.5,66]],
- '校史馆':[[-585,35,191,-626,9,142,60],[-597,2.1,194,-624,7,157,62]],
- '一教':[[-350,36,197,-376,8,140,61],[-368,1.75,161,-373,5,142,62]],
- '四教':[[-344,28,72,-365,8,25,54],[-367,1.8,44,-364,6.4,27,69]],
- '理科图书馆':[[-275,36,257,-295,10,193,53],[-299,1.8,215,-294,7.1,194,63]],
- '综合行政楼':[[-345,27,217,-376,8,177,60],[-367,1.8,199,-377,6,178,65]],
- '六教':[[-221,15,501,-238,9,456,58],[-231,1.9,480,-237,5.5,456,66]],
- '老校门':[[-493,2.08,230,-496,3.3,217,58]],
- '正大门':[[-216,3.5,283,-221,2.7,262,59]],
- '南草坪':[[-25,3,120,0,57,0,67]],
- '望道园':[[-254,10,259,-273,2,240,58]],
- '相辉堂':[[-562,3.2,90,-560,6.3,64,61],[-566,1.9,87,-560,6,68,63]],
- '二教':[[-151,7,178,-149,8.9,149,62],[-146,2,176,-151,6.4,149,62]],
- '逸夫科技楼':[[-417,29,73,-436,10,33,61],[-440,2.1,60,-435,10,36,67]]
+ '光华楼':[35,9,111,0,68,0,76],
+ '光华大道':[-61,2.54,132,-192,3.6,131,55],
+ '曦园':[-128,4,258,-134,1.4,246,57],
+ '燕园':[-411,2.45,258,-425,1.7,255.7,56],
+ '校史馆':[-585,35,191,-626,9,142,60],
+ '一教':[-350,36,197,-376,8,140,61],
+ '四教':[-344,28,72,-365,8,25,54],
+ '理科图书馆':[-275,36,257,-295,10,193,53],
+ '综合行政楼':[-345,27,217,-376,8,177,60],
+ '六教':[-221,15,501,-238,9,456,58],
+ '老校门':[-493,2.08,230,-496,3.3,217,58],
+ '正大门':[-216,3.5,283,-221,2.7,262,59],
+ '南草坪':[-25,3,120,0,57,0,67],
+ '望道园':[-254,10,259,-273,2,240,58],
+ '相辉堂':[-562,3.2,90,-560,6.3,64,61],
+ '二教':[-151,7,178,-149,8.9,149,62],
+ '逸夫科技楼':[-417,29,73,-436,10,33,61]
  }
  function poseAt(arr,off=0){
    let [x,y,z,u,h,j,f]=arr,p=v(u,h,j),d=v(x,y,z).sub(p)
@@ -862,10 +989,12 @@ function campus(){
    pose={a,b:p,start:performance.now()-(snap||reduced.matches?2500:0),arc:min(136,p.target.distanceTo(focus)*.28)}
    dirty=true
  }
- function fly(place,snap=false,near=false,lecture=false,free=false){
-   active=place||'';nearby=!!near
+ function fly(place,snap=false,plantId=0,lecture=false,free=false){
+   active=place||''
+   const portrait=portraits.get(plantId+'/'+place)
+   nearby=!!portrait
    let [x,z]=landmarks[place]||[0,0]
-   let arr=shots[place]?.[near?1:0]||shots[place]?.[0]||(near?[x+9,2,z+26,x,6,z,66]:[x+24,25,z+58,x,8,z,55])
+   let arr=portrait||shots[place]||[x+24,25,z+58,x,8,z,55]
    if(!place)arr=innerWidth<760?[132,200,480,-19,95,82,54]:[89,199,434,-126,23,89,44]
    let p=poseAt(arr,free?0:lecture?1.13:place?1:0)
    to(p,snap)
@@ -882,8 +1011,10 @@ function campus(){
    let w=root.clientWidth,h=root.clientHeight
    eye.set(sin(yaw)*cos(pitch),sin(pitch),cos(yaw)*cos(pitch)).multiplyScalar(dist).add(focus)
    eye.y=max(1.13,eye.y)
-   cam.position.copy(eye);cam.lookAt(focus);cam.fov=fov
-   cam.setViewOffset(w,h,w>800?min(213,w*.17)*shift:0,w<=800?.135*h*shift:0,w,h)
+   cam.position.copy(eye);cam.lookAt(focus);// 近看时以讲解卡以外的可视区域为中心。窄屏优先容纳横向展开的树冠。
+   const side=w>800?(nearby?213+w*.0135:min(213,w*.17))*shift:0
+   cam.fov=nearby?min(85,2*Math.atan(Math.tan(fov*pi/360)*max(1,h*.77/(w-2*side)))*180/pi):fov
+   cam.setViewOffset(w,h,side,w<=800&&!nearby?.135*h*shift:0,w,h)
    cam.updateMatrixWorld()
    let occupied=[]
    const introBottom=document.querySelector('#intro').getBoundingClientRect().bottom+48
@@ -953,7 +1084,7 @@ function campus(){
    dirty=true
  }
  canvas.onpointerup=canvas.onpointercancel=()=>drag=null
- const zoom=d=>{pose=null;dist=clamp(dist*d,4.2,1100);dirty=true}
+ const zoom=d=>{pose=null;dist=clamp(dist*d,nearby?1:4.2,1100);dirty=true}
  canvas.onwheel=e=>{e.preventDefault();zoom(Math.exp(.001*e.deltaY))}
  window.addEventListener('keydown',e=>{
    if(!document.getElementById('real').hidden||document.getElementById('modal').open||e.ctrlKey||e.altKey||e.metaKey||/input|textarea|select/i.test(e.target.tagName))return

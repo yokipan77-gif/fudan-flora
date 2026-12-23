@@ -72,21 +72,31 @@ function tell(){
  const p=P(current),u=new SpeechSynthesisUtterance(`这里是${walking}。我们在寻找${p.name}。${p.info}`)
  u.lang='zh-CN';u.rate=.93;u.onerror=e=>{if(!['canceled','interrupted'].includes(e.error))msg('本机语音不可用，请看文字讲解')};speechSynthesis.speak(u)
 }
+function inspectPlant(){
+ if((current===187||current===185)&&(month<5||month>9)){
+  enlarge(current)
+  msg('当前月份水面没有花叶，已打开图鉴照片')
+  return
+ }
+ panel.classList.add('closeUp')
+ world?.fly(walking,false,current)
+}
 function show(id,place,touring=false,back=false){
  leavePano()
  quit();window.speechSynthesis?.cancel()
  const p=P(id);fromAtlas=back;let focus=place||p.places?.[0];if(p.img){current=id;walking=focus}
  if(!p.img)return dialog(esc(p.name),`<p class="latin">${esc(p.latin)}</p><p class="block">${esc([p.family,p.genus,p.cat].filter(Boolean).join('　'))}</p><p>${esc(p.info)}</p><div class="tip">物候　${esc(p.period)}<br>位置　${esc(p.loc)}</div>${meta(p)}<p class="muted block">这是扩展索引条目，暂未配置模型站点和导览图。</p><div class="inline">${bookmark(id)}<button class="light" onclick="resumeAtlas()">返回图鉴</button></div>`,'atlas','narrow')
- document.body.classList.remove('explore');document.body.classList.add('open');panel.hidden=false;world?.fly(focus)
+ document.body.classList.remove('explore');document.body.classList.add('open');panel.classList.remove('closeUp');panel.hidden=false;world?.fly(focus)
  const others=F.filter(x=>x.id!==id&&x.places.includes(focus))
  const ns=state.notes.filter(n=>n.pid==id&&n.status==='通过').sort((a,b)=>b.day.localeCompare(a.day))
- panel.innerHTML=`<div class="bar"><span class="tag">${ic('map-pin')}${focus}　${touring?'第 '+(stopAt+1)+' / '+route.length+' 站':'植物讲解'}</span>
+ panel.innerHTML=`<button class="restoreCard" onclick="panel.classList.remove('closeUp');world?.fly(walking)">${ic('chevron-up')}${p.name} · 返回讲解</button>
+ <div class="bar"><span class="tag">${ic('map-pin')}${focus}　${touring?'第 '+(stopAt+1)+' / '+route.length+' 站':'植物讲解'}</span>
  <div class="row"><button class="round" title="语音讲解" onclick="tell()">${ic('volume-2')}</button><button class="close" title="返回全景" onclick="home()">${ic('x')}</button></div></div>
  <div class="inline cardActions">${back?'<button class="chip" onclick="resumeAtlas()">返回图鉴</button>':''}
  ${bookmark(id)}<button class="chip" onclick="planner(current,walking)">${ic('route')}加入路线</button>
  ${p.pair?'<button class="chip" onclick="comparePlants('+id+','+p.pair+')">对比'+esc(P(p.pair).name)+'</button>':''}</div>
  <button class="shot cover" onclick="enlarge(${id})">${plantPhoto(p)}</button>
- <div class="spread block"><div><h2>${p.name}</h2><p class="latin">${esc(p.latin.split('（')[0])}</p></div><button class="light" onclick="world?.fly(walking,false,true)">${ic('footprints')}近看</button></div>
+ <div class="spread block"><div><h2>${p.name}</h2><p class="latin">${esc(p.latin.split('（')[0])}</p></div><button class="light" onclick="inspectPlant()">${ic('footprints')}近看</button></div>
  <div class="muted">${p.family}　${p.genus}　/　建议 ${p.months.length===12?'全年':p.months.join('、')+' 月'}观${p.event}</div>
  <p class="block">${esc(p.info)}</p>
  <div class="inline">${p.places.map(x=>`<button class="chip ${x===focus?'sel':''}" onclick="show(${id},'${x}')">${x}</button>`).join('')}</div>
