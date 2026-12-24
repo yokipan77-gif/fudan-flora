@@ -999,6 +999,10 @@ function campus(){
    let p=poseAt(arr,free?0:lecture?1.13:place?1:0)
    to(p,snap)
  }
+ function checkpoint(){
+   const saved=pose?.b||currentPose(),place=active,close=nearby
+   return ()=>{active=place;nearby=close;to(saved)}
+ }
  function paint(t){
    dirty=false
    if(pose){
@@ -1012,9 +1016,17 @@ function campus(){
    eye.set(sin(yaw)*cos(pitch),sin(pitch),cos(yaw)*cos(pitch)).multiplyScalar(dist).add(focus)
    eye.y=max(1.13,eye.y)
    cam.position.copy(eye);cam.lookAt(focus);// 近看时以讲解卡以外的可视区域为中心。窄屏优先容纳横向展开的树冠。
-   const side=w>800?(nearby?213+w*.0135:min(213,w*.17))*shift:0
-   cam.fov=nearby?min(85,2*Math.atan(Math.tan(fov*pi/360)*max(1,h*.77/(w-2*side)))*180/pi):fov
-   cam.setViewOffset(w,h,side,w<=800&&!nearby?.135*h*shift:0,w,h)
+   // 课堂共用原画布，把取景中心移到讲解板外。按窗口宽高缩放，保留树冠和地标。
+   const frame=document.querySelector('#stage:not([hidden]) .km-window')?.getBoundingClientRect()
+   if(frame?.width&&frame.height){
+    const visible=min(frame.height*.91,frame.width/(nearby?.8:.72))
+    cam.fov=2*Math.atan(Math.tan(fov*pi/360)*h/visible)*180/pi
+    cam.setViewOffset(w,h,w/2-frame.left-frame.width*.5,h/2-frame.top-frame.height*.45,w,h)
+   }else{
+    const side=w>800?(nearby?213+w*.0135:min(213,w*.17))*shift:0
+    cam.fov=nearby?min(85,2*Math.atan(Math.tan(fov*pi/360)*max(1,h*.77/(w-2*side)))*180/pi):fov
+    cam.setViewOffset(w,h,side,w<=800&&!nearby?.135*h*shift:0,w,h)
+   }
    cam.updateMatrixWorld()
    let occupied=[]
    const introBottom=document.querySelector('#intro').getBoundingClientRect().bottom+48
@@ -1093,6 +1105,6 @@ function campus(){
  })
  function size(){renderer.setSize(root.clientWidth,root.clientHeight);dirty=true}
  window.addEventListener('resize',size);size();fly('',true);loop(performance.now())
- return {fly,zoom,month:tint,canvas,project:name=>{let q=anchor[name].clone().project(cam);return [(q.x+1)*root.clientWidth/2,(1-q.y)*root.clientHeight/2]},view:()=>({dist,yaw,pitch,focus,eye,loaded,stats:renderer.info.render}),render:()=>paint(performance.now()),
+ return {fly,checkpoint,zoom,month:tint,canvas,project:name=>{let q=anchor[name].clone().project(cam);return [(q.x+1)*root.clientWidth/2,(1-q.y)*root.clientHeight/2]},view:()=>({dist,yaw,pitch,focus,eye,loaded,stats:renderer.info.render}),render:()=>paint(performance.now()),
    camera:(p,snap=true)=>{active='';to(poseAt(p),snap);paint(performance.now())},model:{blocks,paths,waters,trees:groves},go}
 }

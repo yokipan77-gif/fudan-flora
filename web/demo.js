@@ -1,10 +1,10 @@
-/* 课堂演示独立于校园导航。只读取项目资料，课堂输入仅在本次演示中使用。 */
+/* 课堂演示借用校园镜头，退出时恢复原来的视角和月份。只读取项目资料，课堂输入仅在本次演示中使用。 */
 const classroom=(()=>{
  const stage=$('#stage'),question='和桂花容易混淆的植物在哪里？'
  const fmt=n=>String(n).padStart(2,'0')
  let at=0,timer,playing=false,notesOpen=false,view,lab
  const chapters=[
-  ['需求','一朵花，怎样变成一条可核对的答案？','初次逛校园的同学需要认出植物、找到地点，还想知道今天能不能看到它。',overview,
+  ['需求','一朵花，怎样变成一条可核对的答案？','从光华楼出发。春天在楼前看樱花，到了秋天，去哪里找桂花？怎样确认自己认对了？',overview,
    '第 1 讲 · 第 18–20、53–57 页','从问题到持续更新','先请同学描述一朵见过的花。照片记录外观，辨识经验解释该看哪里，地点和时间决定这条知识能否指导一次出行。','按项目要求串联六个环节。访客提出问题和记录观察，组员复核来源，系统负责关联、检索和分发。'],
   ['编码','把一条植物记录追溯到原始资料','用同一个编号连接名称、文字、照片和出处，保留原文与导览编注的区别。',sourcesView,
    '第 2 讲 · 第 26–29 页　/　第 3 讲 · 第 14、46 页','资料、知识与规则','借用 LLM Wiki 的分层思路。原始文件提供证据，植物卡承载整理结果，字段和检查规则约束更新。项目采用脚本整理与人工编注。','prepare.py 统一空白、按编号核对名称、去除重复别名。照片来源单列，配图不能单独证明某株植物的拍摄位置。'],
@@ -30,11 +30,9 @@ const classroom=(()=>{
  const line=(a,b)=>`<div class="km-line"><span>${a}</span><strong>${b}</strong></div>`
  function overview(){
   const steps=[['messages-square','问题与需求','访客想认花、找地点',0],['files','获取与编码','把图文整理成植物卡',1],['network','组织与存储','连接植物、地点与月份',2],['search','知识增强','沿关系找回遗漏的证据',3],['route','应用与服务','识图、选站、核验花况',4],['refresh-cw','反馈与更新','新观察审核后可检索',7]]
-  return `<div class="km-intro">
-   <div class="km-hero">${image(37)}<div><span>邯郸校区　/　访客提问</span><h3>“闻起来像桂花，<br>怎么确认？”</h3><small>图片来源　复旦新闻网</small></div></div>
-   <div class="km-cycle">${steps.map(([icon,name,desc,i],n)=>`<button data-do="go" data-val="${i}"><span>${ic(icon)} ${fmt(n+1)}</span><b>${name}</b><small>${desc}</small></button>`).join('')}
+  return `<div class="km-cycle">${steps.map(([icon,name,desc,i],n)=>`<button data-do="go" data-val="${i}"><span>${ic(icon)} ${fmt(n+1)}</span><b>${name}</b><small>${desc}</small></button>`).join('')}
     <div class="km-return">${ic('corner-left-up')} 审核通过的观察，成为下一次问答的证据</div>
-   </div></div>
+   </div>
    <div class="km-stats">${stat(plants.length,'植物条目')}${stat(F.length,'图文导览物种')}${stat(813,'图谱节点')}${stat(925,'有来源的关系')}</div>`
  }
  function sourcesView(){
@@ -121,8 +119,8 @@ const classroom=(()=>{
   return `<div class="km-strip"><label>${ic('calendar-days')} 选择月份　<select id="km-month">${Array.from({length:12},(_,i)=>`<option value="${i+1}" ${m===i+1?'selected':''}>${i+1} 月</option>`).join('')}</select></label>
   <strong>${F.length} 种导览植物　→　${eligible.length} 种当月候选　→　${stops.length} 个不同地点</strong></div>
   <div class="km-three km-route">${stops.map(({p,place},i)=>`<article class="km-box">${image(p.id)}<div><small>${fmt(i+1)}　/　${i?'按顺序补入新地点':'本月代表植物'}</small>
-  <h3>${p.name}　·　${place}</h3><p>${p.info}</p></div></article>`).join('')}</div>
-  <div class="km-strip"><p>按导览月份筛选，保留已选地点，跳过重复站点。推荐月份不保证现场花况。</p>${btn('campus','去看首站 '+arrow())}</div>`
+  <h3><button data-do="station" data-val="${i}" aria-pressed="${view.stop===i}">${p.name} · ${place}</button></h3><p>${p.info}</p></div></article>`).join('')}</div>
+  <div class="km-strip"><p>点选任一站，镜头跟随。推荐月份不保证现场花况。</p>${btn('campus','进入此站 '+arrow())}</div>`
  }
  function auditView(){
   const p=P(185),site=DATA.campus.find(s=>s.name==='曦园'),entry=site.ids.includes(p.id)
@@ -165,6 +163,49 @@ const classroom=(()=>{
     ${approved?btn('query','重新检索 '+arrow()):''}
     </article></div><p class="km-caption">同屏模拟审核，现场运行本地检索。退出后清除本轮记录，个人手记不受影响。</p>`
  }
+ // 各章复用校园地点和植株镜头。讲解板中的照片用于辨识，模型用于定位。
+ let restore,lastShot
+ function sceneStop(){
+  const privet=[6,'一教',18]
+  if(at===5){
+   const {p,place}=seasonalRoute(view.month)[view.stop]
+   return [view.month,place,p.id]
+  }
+  return [
+   [4,'光华楼',3],
+   view.tab?privet:[10,'燕园',37],
+   view.specimen?privet:[10,'曦园',37],
+   privet,
+   view.tab?[11,'燕园',58]:[11,'光华大道',68],
+   null,
+   [7,'曦园',0],
+   [Number((lab.day||lab.today).slice(5,7)),lab.place,68]
+  ][at]
+ }
+ function syncScene(force=false){
+  const [m,place,id]=sceneStop(),close=view.near&&id,full=stage.classList.contains('km-wide')
+  const key=[m,place,close||0].join('/')
+  const interactive=!!world?.canvas
+  const frame=stage.querySelector('.km-window')
+  frame.innerHTML=`<div class="km-location">${ic('map-pin')}邯郸校区　/　${m} 月 · ${interactive?'3D 示意':'静态预览'}</div>
+   <div class="km-sceneTitle">${place}<span>${id?P(id).name:'池塘 · 非实时花况'}</span></div>
+   <div class="km-actions">
+   ${interactive&&id?btn('near',ic(close?'landmark':'focus')+(close?'地标全景':'植株近看')):''}
+   ${btn('wide',ic(full?'panel-right-open':'expand')+(full?'展开讲解':'收起讲解'))}
+   ${interactive?`<button data-do="locate" aria-label="复位镜头" title="复位镜头">${ic('locate-fixed')}</button>`:''}</div>`
+  icons()
+  if(key!==lastShot||force){
+   if(!lastShot?.startsWith(m+'/'))world?.month(m)
+   world?.fly(place,false,close||0,true)
+   lastShot=key
+  }
+  world?.render?.()
+ }
+ function toggleBoard(){
+  const wide=stage.classList.toggle('km-wide')
+  syncScene()
+  stage.querySelector(wide?'[data-do="wide"]':'main').focus({preventScroll:true})
+ }
  function stop(){
   clearTimeout(timer);playing=false
   const control=stage.querySelector('[data-do="play"]')
@@ -178,17 +219,24 @@ const classroom=(()=>{
   if(index>=chapters.length){exit();return}
   if(stage.hidden){
    resetLab();quit();leavePano();window.speechSynthesis?.cancel()
+   const original=$('#scene').dataset.place
+   restore=world?.checkpoint?.()||(()=>world?.fly(original))
    document.body.classList.add('demonstrate')
    stage.hidden=false
   }
-  at=Math.max(0,index);view={tab:0,month:11,zoom:false,prompt:false}
+  at=Math.max(0,index);view={tab:0,month:12,stop:0,specimen:0,near:[2,4,5,7].includes(at),zoom:false,prompt:false}
+  stage.dataset.page=at+1
+  stage.classList.remove('km-wide')
   notesOpen=false;playing=auto&&at<chapters.length-1
   if(at===7&&!lab.record)lab.before=askLab().notes.length
   render();schedule()
  }
  function exit(){
+  if(stage.hidden)return
   clearTimeout(timer);playing=false;lab=null;stage.hidden=true;stage.replaceChildren()
-  document.body.classList.remove('demonstrate');$('#classroom').focus()
+  document.body.classList.remove('demonstrate')
+  world?.month(month);restore?.();restore=null;lastShot=null
+  $('#classroom').focus({preventScroll:true})
  }
  function render(keep=false){
   const [tag,title,lead,body,refs,concept,narration,tech]=chapters[at]
@@ -197,6 +245,7 @@ const classroom=(()=>{
     <b>${ic('sprout')}复旦草木志</b>
     <div class="km-nav">${chapters.map(([name],i)=>`<button data-do="go" data-val="${i}" aria-current="${i===at?'step':'false'}">${fmt(i+1)} <span>${name}</span></button>`).join('')}</div>
     <button data-do="exit" aria-label="退出演示" title="退出演示（Esc）">${ic('x')}</button></div>
+   <div class="km-window"></div>
    <main tabindex="-1"><div class="km-page"><div class="km-kicker">基于 AI 的知识管理　 /　${fmt(at+1)}　${concept}</div>
    <h2>${title}</h2><p class="km-lead">${lead}</p>
    ${notesOpen?`<div class="km-teach"><div>${heading('book-open','课件对应')}<h3>${refs}</h3><p>${concept}</p></div><div>${heading('presentation','现场讲解')}<p>${narration}</p></div><div>${heading('code','项目实现与边界')}<p>${tech}</p></div>
@@ -211,7 +260,7 @@ ORDER BY a.t</pre><p>将参数设为“植物:37”，得到“植物:18 / 女�
    ${at<7?btn('play',ic(playing?'pause':'play')+(playing?' 暂停':' 自动播放'),'','chip'):''}
    <button class="round" data-do="prev" aria-label="上一步" ${at===0?'disabled':''}>${ic('arrow-left')}</button>
    ${btn('next',(at===7?'回到校园':'下一步')+arrow(),'','solid')}</div></div>`
-  icons()
+  syncScene()
   const main=stage.querySelector('main')
   main.scrollTop=scroll||0
   if(!keep)main.focus({preventScroll:true})
@@ -227,13 +276,28 @@ ORDER BY a.t</pre><p>将参数设为“植物:37”，得到“植物:18 / 女�
    playing=!playing;notesOpen=false;render(true);schedule();return
   }
   stop()
-  if(action==='campus'){
-   const m=view.month;exit();changeMonth(m)
-   const first=seasonalRoute(m)[0];show(first.p.id,first.place);return
+  if(action==='wide')return toggleBoard()
+  if(action==='near'||action==='locate'){
+   if(action==='near')view.near=!view.near
+   syncScene(true)
+   stage.querySelector(`[data-do="${action}"]`).focus({preventScroll:true})
+   return
   }
-  if(action==='notes')notesOpen=!notesOpen
+  if(action==='station'){view.stop=+val;view.near=true}
+  if(action==='campus'){
+   const m=view.month,selected=seasonalRoute(m)[view.stop]
+   exit();changeMonth(m);show(selected.p.id,selected.place)
+   if(world?.canvas)inspectPlant()
+   return
+  }
+  if(action==='notes'){
+   stage.classList.remove('km-wide')
+   notesOpen=!notesOpen
+  }
   if(action==='switch')view.tab=+val
-  if(action==='zoom')view.zoom=!view.zoom
+  if(action==='zoom'){
+   view.zoom=!view.zoom;view.specimen=+control.dataset.index;view.near=true
+  }
   if(action==='prompt')view.prompt=!view.prompt
   if(action==='edit'){lab.record=null;lab.reason=''}
   if(action==='reset'){resetLab();lab.before=askLab().notes.length}
@@ -252,7 +316,8 @@ ORDER BY a.t</pre><p>将参数设为“植物:37”，得到“植物:18 / 女�
   }
  })
  stage.addEventListener('change',e=>{
-  if(e.target.id==='km-month'){stop();view.month=Number(e.target.value);render(true);$('#km-month').focus({preventScroll:true})}
+  if(e.target.name==='place'||e.target.name==='day'){lab[e.target.name]=e.target.value;syncScene()}
+  if(e.target.id==='km-month'){stop();view.month=Number(e.target.value);view.stop=0;view.near=true;render(true);$('#km-month').focus({preventScroll:true})}
  })
  stage.addEventListener('submit',e=>{
   e.preventDefault()
@@ -278,7 +343,7 @@ ORDER BY a.t</pre><p>将参数设为“植物:37”，得到“植物:18 / 女�
  })
  window.addEventListener('keydown',e=>{
   if(stage.hidden||e.isComposing||e.metaKey||e.ctrlKey||e.altKey)return
-  if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();if(notesOpen){notesOpen=false;render()}else exit();return}
+  if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();if(stage.classList.contains('km-wide'))toggleBoard();else if(notesOpen){notesOpen=false;render()}else exit();return}
   if(/input|textarea|select/i.test(e.target.tagName)||e.key===' '&&e.target.closest?.('button'))return
   if(!['ArrowRight','ArrowLeft',' '].includes(e.key))return
   e.stopImmediatePropagation();e.preventDefault()
